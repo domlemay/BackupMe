@@ -4,16 +4,18 @@
   import { t } from "./i18n";
   import Dialog from "./parts/Dialog.svelte";
   import Icon, { type IconName } from "./parts/Icon.svelte";
+  import Help from "./views/Help.svelte";
   import Home from "./views/Home.svelte";
   import Recover from "./views/Recover.svelte";
   import Service from "./views/Service.svelte";
   import Wizard from "./views/Wizard.svelte";
 
-  type View = "home" | "recover" | "service";
+  type View = "home" | "recover" | "service" | "help";
   const menu: { view: View; icon: IconName; label: string }[] = [
     { view: "home", icon: "home", label: t.ui.backups },
     { view: "recover", icon: "restore", label: t.ui.restore },
     { view: "service", icon: "gear", label: t.ui.status },
+    { view: "help", icon: "help", label: t.help },
   ];
 
   let view = $state<View>("home");
@@ -64,6 +66,8 @@
       />
     {:else if view === "recover"}
       <Recover id={recoverId} />
+    {:else if view === "help"}
+      <Help />
     {:else}
       <Service />
     {/if}

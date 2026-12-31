@@ -109,3 +109,14 @@ jobs:
           retention-days: 14
       - run: rustup component add clippy
       - run: cargo clippy --locked --release -p backupme-app -- -D warnings
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/check-docs.mjs

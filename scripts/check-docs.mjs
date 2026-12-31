@@ -1,0 +1,43 @@
+// Vérifie la documentation : liens, index et pages présentes dans les deux langues.
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const errors = [];
+const list = (dir) =>
+  readdirSync(join(root, dir))
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => join(dir, f));
+
+const help = { fr: list("docs/fr"), en: list("docs/en") };
+const dev = list("docs/dev");
+const all = ["README.md", "CONTRIBUTING.md", "docs/README.md", ...help.fr, ...help.en, ...dev];
+const linked = new Set();
+
+for (const file of all) {
+  const text = readFileSync(join(root, file), "utf8").replace(/^```[\s\S]*?^```/gm, "");
+  if ((text.match(/^# /gm) ?? []).length !== 1) errors.push(`${file} : il faut un seul titre #`);
+  const isHelp = help.fr.includes(file) || help.en.includes(file);
+  for (const [, href] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+    if (href.startsWith("https://")) continue;
+    const target = join(dirname(file), href);
+    if (!existsSync(join(root, target))) errors.push(`${file} : lien brisé vers ${href}`);
+    if (isHelp && !/^\d\d-[^/]+\.md$/.test(href))
+      errors.push(`${file} : l'aide ne peut pas suivre ${href}`);
+    if (file === "docs/README.md") linked.add(relative(root, join(root, target)));
+  }
+}
+
+for (const file of [...help.fr, ...help.en, ...dev])
+  if (!linked.has(relative(root, join(root, file)))) errors.push(`docs/README.md : ${file} manque`);
+
+const numbers = (files) => files.map((f) => /(\d\d)-[^/\\]+$/.exec(f)?.[1] ?? f).sort().join(" ");
+if (numbers(help.fr) !== numbers(help.en))
+  errors.push(`Pages différentes : fr ${numbers(help.fr)}, en ${numbers(help.en)}`);
+
+if (errors.length) {
+  console.error(errors.join("\n"));
+  process.exit(1);
+}
+console.log(`${all.length} pages vérifiées`);
