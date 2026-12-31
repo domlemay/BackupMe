@@ -1,5 +1,6 @@
 import "@fontsource-variable/hanken-grotesk";
 import "./style.css";
+import { helpView } from "./help";
 import { duration, locale, t } from "./i18n";
 import { call, type Access, type SelfTest, type Status } from "./service";
 
@@ -48,13 +49,28 @@ const accessCard = el(
 
 const mark = el("span", "mark");
 mark.setAttribute("aria-hidden", "true");
-const current = el("span", "current", t.nav);
-current.setAttribute("aria-current", "page");
+const views = [
+  {
+    label: t.nav,
+    view: el("div", "", el("h1", "", t.title), el("p", "", t.intro), statusCard, testCard, accessCard),
+  },
+  { label: t.help, view: helpView() },
+];
+const tabs = views.map(({ label }, i) => button(label, "tab", () => show(i)));
+function show(index: number): void {
+  views.forEach(({ view }, i) => (view.hidden = i !== index));
+  tabs.forEach((tab, i) => {
+    if (i === index) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  });
+  window.scrollTo(0, 0);
+}
+show(0);
 document
   .querySelector("#app")!
   .append(
-    el("nav", "", el("div", "logo", mark, "BackupMe"), current),
-    el("main", "", el("h1", "", t.title), el("p", "", t.intro), statusCard, testCard, accessCard),
+    el("nav", "side", el("div", "logo", mark, "BackupMe"), ...tabs),
+    el("main", "", ...views.map(({ view }) => view)),
   );
 
 function row(label: string, value: string, state = ""): Node[] {

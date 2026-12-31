@@ -1,5 +1,7 @@
 const fr = {
   nav: "État",
+  help: "Aide",
+  helpPages: "Pages d’aide",
   title: "État du service",
   intro: "Le service fait les sauvegardes, même quand cette fenêtre est fermée.",
   checking: "Vérification…",
@@ -45,6 +47,8 @@ const fr = {
 
 const en: typeof fr = {
   nav: "Status",
+  help: "Help",
+  helpPages: "Help pages",
   title: "Service status",
   intro: "The service runs your backups, even when this window is closed.",
   checking: "Checking…",
