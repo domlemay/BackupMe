@@ -69,6 +69,44 @@ export interface Row extends Backup {
   next: string | null;
   state: TaskState | null;
 }
+export type Action =
+  | "create"
+  | "backup"
+  | "clean"
+  | "check"
+  | "restore"
+  | "delete_version"
+  | "edit_files"
+  | "edit_options"
+  | "pause"
+  | "resume"
+  | "remove"
+  | "preferences"
+  | "pause_all"
+  | "resume_all"
+  | "install_service"
+  | "remove_service"
+  | "allow_open_files"
+  | "deny_open_files";
+/** Une action de l'historique. */
+export interface Entry {
+  id: string;
+  action: Action;
+  state: "running" | "success" | "incomplete" | "failed" | "cancelled" | "interrupted";
+  started: string;
+  finished: string | null;
+  backup: string | null;
+  name: string | null;
+  scheduled: boolean;
+  error: Failure | null;
+  files: number;
+  added: number;
+  missing: number;
+  removed: number;
+  version: string | null;
+  place: string | null;
+  times: number;
+}
 export interface Overview {
   backups: Row[];
   service: "ready" | "outdated" | "missing";
@@ -177,6 +215,7 @@ export const api = {
     invoke<boolean>("save_recovery_key", { name, text }),
   print: () => invoke<void>("print_page"),
   overview: () => invoke<Overview>("get_overview"),
+  history: () => invoke<Entry[]>("get_history"),
   setOptions: (id: string, options: Options) => invoke<void>("set_options", { id, options }),
   setPreferences: (preferences: Preferences) => invoke<void>("set_preferences", { preferences }),
   togglePause: () => invoke<void>("toggle_pause"),

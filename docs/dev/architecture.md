@@ -24,6 +24,7 @@ flowchart LR
 | `crates/core/src/restic.rs` | Seul endroit qui lance restic |
 | `crates/core/src/selection.rs` | Éléments cochés, leur taille et leur traduction en motifs restic |
 | `crates/core/src/backups.rs` | Sauvegardes de l'utilisateur : réglages, création, lancement, historique |
+| `crates/core/src/journal.rs` | Historique des actions, écrit par la fenêtre et par l'exécutant |
 | `crates/core/src/vault.rs` | Coffre ouvert : versions, contenu, restauration, clé de récupération |
 | `crates/core/src/disks.rs`, `explorer.rs` | Disques, espace libre et contenu des dossiers |
 | `crates/core/tests/sauvegarde.rs` | Parcours complets avec le vrai restic |
@@ -54,6 +55,12 @@ Un échec est repris après 15 minutes, 1 heure et 4 heures. Sur batterie ou en 
 ### Fichiers ouverts sous Windows
 
 restic lit un fichier verrouillé grâce à un cliché instantané (VSS), réservé aux administrateurs. L'option donne donc à l'exécutant le jeton complet du compte. Elle est éteinte au départ, et seul un administrateur peut l'allumer. Sans elle, l'exécutant perd le groupe des administrateurs et tous les privilèges.
+
+## Historique
+
+`historique.jsonl`, dans les réglages de la personne, reçoit une ligne au début d'une action et une autre à la fin. La dernière ligne d'un identifiant compte. Pendant l'action, un fichier verrouillé dans `en-cours` prouve qu'elle est vivante : si le programme disparaît, le système lève le verrou et l'action devient « interrompue ». Au-delà de 2 Mo, les plus vieilles lignes partent.
+
+Pour noter une nouvelle action, ajoutez-la à `Action`, passez par `Backups::noted`, puis donnez son nom dans `history.actions` de `i18n.ts`. N'y mettez jamais de secret.
 
 ## Trajet d'une commande au service
 

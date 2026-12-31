@@ -8,16 +8,18 @@
   import Dialog from "./parts/Dialog.svelte";
   import Icon, { type IconName } from "./parts/Icon.svelte";
   import Help from "./views/Help.svelte";
+  import History from "./views/History.svelte";
   import Home from "./views/Home.svelte";
   import Recover from "./views/Recover.svelte";
   import Detail from "./views/Detail.svelte";
   import Settings from "./views/Settings.svelte";
   import Wizard from "./views/Wizard.svelte";
 
-  type View = "home" | "recover" | "settings" | "help";
+  type View = "home" | "recover" | "history" | "settings" | "help";
   const menu: { view: View; icon: IconName; label: string }[] = [
     { view: "home", icon: "home", label: t.ui.backups },
     { view: "recover", icon: "restore", label: t.ui.restore },
+    { view: "history", icon: "history", label: t.history.title },
     { view: "settings", icon: "gear", label: t.ui.settings },
     { view: "help", icon: "help", label: t.help },
   ];
@@ -88,6 +90,8 @@
       />
     {:else if view === "recover"}
       <Recover id={recoverId} />
+    {:else if view === "history"}
+      <History />
     {:else if view === "help"}
       <Help />
     {:else}

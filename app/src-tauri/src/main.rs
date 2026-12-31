@@ -15,6 +15,7 @@ use backupme_core::{
     client,
     disks::{self, Disk},
     explorer,
+    journal::{self, Action, Entry},
     protocol::{Command, Response},
     restic::{default_binary, Progress, Restic, Snapshot},
     selection::{Selection, Size},
@@ -259,6 +260,12 @@ async fn get_overview(app: AppHandle) -> Result<Overview, Error> {
     work(app, |_, desk| overview(&desk.backups, None)).await
 }
 
+/// Actions faites dans l'application et par elle, la plus récente en premier.
+#[tauri::command]
+async fn get_history(app: AppHandle) -> Result<Vec<Entry>, Error> {
+    work(app, |_, desk| desk.backups.history()).await
+}
+
 #[tauri::command]
 async fn set_options(app: AppHandle, id: String, options: Options) -> Result<(), Error> {
     work(app, move |app, desk| {
@@ -316,9 +323,17 @@ fn follow_session(app: &AppHandle, desk: &Desk) {
 /// demande l'accord d'un administrateur.
 #[tauri::command]
 async fn change_service(app: AppHandle, action: String) -> Result<(), Error> {
-    work(app, move |app, _| {
-        match action.as_str() {
-            "install" => {
+    work(app, move |app, desk| {
+        let action = match action.as_str() {
+            "install" => Action::InstallService,
+            "uninstall" => Action::RemoveService,
+            "allow_open_files" => Action::AllowOpenFiles,
+            "deny_open_files" => Action::DenyOpenFiles,
+            _ => return Err(Error::NotFound),
+        };
+        let entry = Entry::new(action, journal::now());
+        desk.backups.noted(entry, |_| match action {
+            Action::InstallService => {
                 service::install()?;
                 // Le temps que le service ouvre son canal.
                 for _ in 0..20 {
@@ -327,12 +342,11 @@ async fn change_service(app: AppHandle, action: String) -> Result<(), Error> {
                     }
                     std::thread::sleep(Duration::from_millis(250));
                 }
+                Ok(())
             }
-            "uninstall" => service::uninstall()?,
-            "allow_open_files" => service::allow_open_files(true)?,
-            "deny_open_files" => service::allow_open_files(false)?,
-            _ => return Err(Error::NotFound),
-        }
+            Action::RemoveService => service::uninstall(),
+            _ => service::allow_open_files(action == Action::AllowOpenFiles),
+        })?;
         background::refresh(app);
         Ok(())
     })
@@ -504,10 +518,18 @@ async fn delete_version(
     work(app, move |_, desk| {
         let vault = desk.backups.unlock(&id, &password)?;
         // Seulement une version qui existe : jamais un texte donné à restic.
-        if !vault.versions()?.iter().any(|v| v.id == version) {
-            return Err(Error::NotFound);
-        }
-        desk.long_job(|flag| Ok(vault.forget_one(&version, flag)?))
+        let all = vault.versions()?;
+        let v = all
+            .iter()
+            .find(|v| v.id == version)
+            .ok_or(Error::NotFound)?;
+        let mut entry =
+            Entry::new(Action::DeleteVersion, journal::now()).of(&id, &desk.backups.get(&id)?.name);
+        entry.version = Some(v.time.clone());
+        desk.long_job(|flag| {
+            desk.backups
+                .noted(entry, |_| Ok(vault.forget_one(&version, flag)?))
+        })
     })
     .await
 }
@@ -545,12 +567,22 @@ async fn restore(app: AppHandle, request: Restoration) -> Result<Restored, Error
             Source::Known(id) => desk.backups.unlock(id, &r.password)?,
             Source::Opened => desk.vault(&r.source)?,
         };
+        let mut entry = Entry::new(Action::Restore, journal::now());
+        entry.name = Some(vault.name());
+        if let Source::Known(id) = &r.source {
+            entry = entry.of(id, &desk.backups.get(id)?.name);
+        }
+        entry.version = Some(r.version.time.clone());
         desk.long_job(|flag| {
-            Ok(
-                vault.restore(&r.version, &r.items, &r.place, &r.label, flag, &mut |p| {
-                    show(app, p)
-                })?,
-            )
+            desk.backups.noted(entry, |e| {
+                let done =
+                    vault.restore(&r.version, &r.items, &r.place, &r.label, flag, &mut |p| {
+                        show(app, p)
+                    })?;
+                e.missing = done.problems.count;
+                e.place = done.paths.first().cloned();
+                Ok(done)
+            })
         })
     })
     .await
@@ -623,6 +655,7 @@ fn main() {
             save_recovery_key,
             print_page,
             get_overview,
+            get_history,
             set_options,
             set_preferences,
             toggle_pause,

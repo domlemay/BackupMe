@@ -170,6 +170,17 @@ impl Vault {
         self.with(|r| r.forget_one(id, cancel))
     }
 
+    /// Nom du dossier qui contient le coffre : celui de la sauvegarde.
+    pub fn name(&self) -> String {
+        let named = match self.path.file_name() {
+            Some(n) if n == crate::backups::VAULT_FOLDER => self.path.parent(),
+            _ => Some(self.path.as_path()),
+        };
+        named
+            .and_then(Path::file_name)
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    }
+
     /// Relit toutes les données du coffre.
     pub fn check(&self) -> Result<(), Error> {
         self.with(|r| r.check())
