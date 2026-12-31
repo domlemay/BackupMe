@@ -131,18 +131,24 @@ impl Service {
                 uptime_seconds: self.started.elapsed().as_secs(),
                 os: std::env::consts::OS.to_owned(),
             }),
-            Command::CheckAccess => Response::Access(access::check()),
+            Command::CheckAccess => {
+                self.exclusive(|| Response::Access(access::check(&self.restic, &self.work_dir)))
+            }
             Command::SelfTest => {
-                let _job = match self.job.try_lock() {
-                    Ok(guard) => guard,
-                    Err(TryLockError::Poisoned(p)) => p.into_inner(),
-                    Err(TryLockError::WouldBlock) => {
-                        return error(ErrorCode::Busy, "un essai est déjà en cours")
-                    }
-                };
-                Response::SelfTest(selftest::run(&self.restic, &self.work_dir))
+                self.exclusive(|| Response::SelfTest(selftest::run(&self.restic, &self.work_dir)))
             }
         }
+    }
+
+    fn exclusive(&self, job: impl FnOnce() -> Response) -> Response {
+        let _guard = match self.job.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(TryLockError::WouldBlock) => {
+                return error(ErrorCode::Busy, "une vérification est déjà en cours")
+            }
+        };
+        job()
     }
 }
 

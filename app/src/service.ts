@@ -16,9 +16,15 @@ export interface SelfTest {
   bytes: number;
   steps: { step: StepName; ok: boolean; millis: number; detail: string | null }[];
 }
+export interface FolderAccess {
+  folder: string;
+  readable: number;
+  denied: number;
+}
 export interface Access {
   type: "access";
-  folders: { folder: string; readable: number; denied: number }[];
+  folders: FolderAccess[];
+  engine: FolderAccess[] | null;
 }
 interface Failure {
   type: "error";

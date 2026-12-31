@@ -187,6 +187,33 @@ impl Repository<'_> {
         })
     }
 
+    /// Vérifie que restic peut ouvrir `folder`, sans rien enregistrer ni lire
+    /// le contenu des fichiers.
+    #[cfg(unix)]
+    pub fn can_open(&self, folder: &Path) -> Result<bool, Error> {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        // Tout exclure sous le dossier : restic l'ouvre, puis s'arrête là.
+        let mut pattern = Vec::new();
+        for b in folder.as_os_str().as_bytes() {
+            if b"*?[]\\".contains(b) {
+                pattern.push(b'\\');
+            }
+            pattern.push(*b);
+        }
+        pattern.extend(b"/*");
+        let out = self
+            .command(["backup", "--dry-run", "--exclude"])
+            .arg(std::ffi::OsString::from_vec(pattern))
+            .arg("--")
+            .arg(folder)
+            .output()
+            .map_err(Error::Start)?;
+        match out.status.code() {
+            Some(3) => Ok(false),
+            _ => succeed(out).map(|_| true),
+        }
+    }
+
     /// Contrôle le dépôt en relisant toutes ses données.
     pub fn check(&self) -> Result<(), Error> {
         self.run(["check", "--read-data"]).map(drop)

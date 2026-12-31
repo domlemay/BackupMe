@@ -55,7 +55,10 @@ fn dispatch(arg: &str) -> Result<bool> {
             let report = selftest::run(&Restic::new(default_binary()), &std::env::temp_dir());
             return print(Response::SelfTest(report));
         }
-        "access-local" => return print(Response::Access(access::check())),
+        "access-local" => {
+            let report = access::check(&Restic::new(default_binary()), &std::env::temp_dir());
+            return print(Response::Access(report));
+        }
         _ => {
             println!("{HELP}");
             return Ok(matches!(arg, "" | "help" | "--help" | "-h"));

@@ -76,7 +76,8 @@ function showStatus(s: Status): void {
 
 function showAccess(a: Access): void {
   accessList.replaceChildren(
-    ...a.folders.flatMap(({ folder, readable, denied }) => {
+    // Ce que restic peut lire décide de la sauvegarde.
+    ...(a.engine ?? a.folders).flatMap(({ folder, readable, denied }) => {
       const label = t.folders[folder] ?? folder;
       if (readable && denied) return row(label, t.partial, "warn");
       if (denied) return row(label, t.denied, "bad");

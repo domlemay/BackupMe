@@ -88,6 +88,9 @@ pub struct FolderAccess {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccessReport {
     pub folders: Vec<FolderAccess>,
+    /// Même vérification faite par restic. macOS seulement, où l'accès
+    /// s'accorde programme par programme.
+    pub engine: Option<Vec<FolderAccess>>,
 }
 
 #[cfg(test)]
