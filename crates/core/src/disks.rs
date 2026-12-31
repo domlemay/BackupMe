@@ -19,7 +19,11 @@ pub fn list() -> Vec<Disk> {
     };
     let mut disks: Vec<Disk> = found
         .iter()
-        .filter(|d| d.total_space() > 0 && !d.is_read_only())
+        .filter(|d| {
+            // macOS scelle « / » en lecture seule, mais les données y sont montées.
+            let root = d.mount_point() == Path::new("/");
+            d.total_space() > 0 && (root || !d.is_read_only())
+        })
         .map(|d| Disk {
             mount: d.mount_point().to_owned(),
             name: d.name().to_string_lossy().into_owned(),
