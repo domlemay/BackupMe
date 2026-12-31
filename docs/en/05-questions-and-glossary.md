@@ -4,7 +4,7 @@
 
 ### Does BackupMe back up my files on its own?
 
-Not yet. It backs up when you click **Back up now**. Automatic schedules come in the next step.
+Yes, as often as you chose, even with the window closed. The service must be installed, the computer on and the drive plugged in.
 
 ### Can I open the vault without BackupMe?
 
@@ -20,15 +20,15 @@ No. This version sends nothing over the Internet and collects no data about you.
 
 ### Does BackupMe slow the computer down?
 
-Very little. A backup runs at low priority and leaves at least half of the processor to other programs. Only one job runs at a time.
+Very little. At **Quiet** speed, a backup runs at low priority and leaves at least half of the processor to other programs. Only one job runs at a time. You can change the speed in **Settings**.
 
 ### Why does the service need administrator rights?
 
-To start with the computer and be able to read the folders of every account, even when nobody is logged in.
+To start with the computer and work for every account, even when nobody is signed in. Each backup then runs with the rights of the person who created it, so one account can neither back up nor see another's files.
 
 ### Can I close the window?
 
-Yes, except during a backup or a restore: closing the window stops it. BackupMe asks you first.
+Yes. Backups handled by the service continue. Only a restore, or a backup made without the service, stops, and BackupMe asks you first.
 
 ### Will BackupMe back up the whole system?
 

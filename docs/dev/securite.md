@@ -4,12 +4,13 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 
 ## Règles
 
-1. **Aucun chemin ni programme dans une commande** tant que l'identité de l'appelant n'est pas vérifiée. Le canal local est ouvert à tous les comptes de l'ordinateur.
-2. **Aucun secret en argument.** Le mot de passe d'un dépôt passe à restic par `RESTIC_PASSWORD`. Les arguments d'un programme sont visibles par les autres comptes.
-3. **Aucun programme privilégié dans un dossier modifiable par un simple utilisateur.** L'installation copie le service et restic dans un dossier réservé aux administrateurs.
-4. **Aucune erreur cachée.** Un fichier qui n'a pas pu être lu doit être signalé, même si le reste a réussi. restic l'indique par le code de sortie 3.
-5. **Aucun nom de compte ni contenu personnel dans une réponse ouverte à tous les comptes.**
-6. **Aucun contenu externe dans la fenêtre.** Sa politique de contenu (CSP) limite les sources à l'application. L'aide est convertie à la compilation.
+1. **Aucune confiance dans une requête.** Le canal local est ouvert à tous les comptes. Le système d'exploitation dit qui parle. Une commande n'agit que pour ce compte, et ne nomme jamais un programme à lancer.
+2. **Aucun fichier d'une personne touché avec les droits du service.** L'exécutant prend d'abord les droits de cette personne, y compris pour lire ses réglages.
+3. **Aucun secret en argument.** Le mot de passe d'un dépôt passe à restic par `RESTIC_PASSWORD`. Les arguments d'un programme sont visibles par les autres comptes.
+4. **Aucun programme privilégié dans un dossier modifiable par un simple utilisateur.** L'installation copie le service et restic dans un dossier réservé aux administrateurs.
+5. **Aucune erreur cachée.** Un fichier qui n'a pas pu être lu doit être signalé, même si le reste a réussi. restic l'indique par le code de sortie 3.
+6. **Aucun nom de compte ni contenu personnel dans une réponse ouverte à tous les comptes.**
+7. **Aucun contenu externe dans la fenêtre.** Sa politique de contenu (CSP) limite les sources à l'application. L'aide est convertie à la compilation.
 
 ## Protections en place
 
@@ -17,6 +18,10 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 | --- | --- |
 | Connexions réseau refusées sur le canal Windows | `platform.rs` |
 | Données lisibles seulement par le système et les administrateurs | `install.rs` |
+| Identité de l'appelant demandée au système, et identité du service vérifiée par la fenêtre | `crates/account` |
+| Tâches d'un autre compte invisibles et refusées | `tasks.rs` |
+| Droits retirés avant toute lecture. Sous Windows, groupe des administrateurs et privilèges retirés, même sans contrôle de compte | `crates/account`, `worker.rs` |
+| Clés confiées au service lisibles par le système seulement, et chiffrées par DPAPI sous Windows | `tasks.rs` |
 | Taille des requêtes et nombre de connexions limités | `server.rs` |
 | Mot de passe jamais enregistré. Le coffre a trois clés : mot de passe, clé de récupération et clé de l'ordinateur | `backups.rs` |
 | Clé de l'ordinateur gardée par le trousseau du système | `app/src-tauri` |
@@ -28,9 +33,9 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 
 ## Limites connues
 
-- L'identité de l'appelant n'est pas encore vérifiée sur le canal local.
 - restic ne lit une nouvelle clé que dans un fichier. La clé de récupération et celle de l'ordinateur passent par un fichier temporaire réservé au compte, effacé aussitôt.
 - Tout programme lancé par la même personne peut demander la clé de l'ordinateur au trousseau, et donc lire ses sauvegardes sans mot de passe.
+- Un administrateur qui permet les fichiers ouverts donne à ses sauvegardes tous ses droits. Un programme lancé par la même personne pourrait en profiter pour lire des fichiers réservés aux administrateurs.
 - Un client muet peut garder une connexion ouverte sous Windows, faute de délai d'attente.
 - Les programmes ne sont pas signés. La signature est prévue à la version 1.0.
 - Un administrateur de l'ordinateur peut toujours lire ce que le service peut lire.

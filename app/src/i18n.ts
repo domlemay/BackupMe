@@ -141,10 +141,10 @@ const fr = {
           ? "Votre sauvegarde est sans problème"
           : "Votre sauvegarde a un problème"
         : n > 1
-            ? `${n} sauvegardes sur ${of} sont sans problème`
-            : n === 1
-              ? `1 sauvegarde sur ${of} est sans problème`
-              : "Vos sauvegardes ont besoin de vous",
+          ? `${n} sauvegardes sur ${of} sont sans problème`
+          : n === 1
+            ? `1 sauvegarde sur ${of} est sans problème`
+            : "Vos sauvegardes ont besoin de vous",
     steps: {
       vault_missing: [
         "Rebranchez le disque de sauvegarde et vérifiez qu’il apparaît dans l’ordinateur.",
@@ -549,7 +549,9 @@ const en: typeof fr = {
         ? n === 1
           ? "Your backup has no problem"
           : "Your backup has a problem"
-        : `${n} of ${of} backups have no problem`,
+        : n > 0
+          ? `${n} of ${of} backups ${n === 1 ? "has" : "have"} no problem`
+          : "Your backups need your attention",
     steps: {
       vault_missing: [
         "Plug the backup disk back in and check that the computer sees it.",

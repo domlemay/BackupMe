@@ -2,20 +2,18 @@
 
 Cette page décrit la version actuelle de BackupMe, écran par écran. Elle grandira avec l'application.
 
-> **Rappel :** les sauvegardes se lancent à la main dans cette version. BackupMe ne le fait pas à votre place.
-
 ## Le menu de gauche
 
 - **Mes sauvegardes** montre vos sauvegardes et leur dernier résultat.
 - **Restaurer** permet de récupérer des fichiers.
-- **État** montre si le service fonctionne et permet de faire un essai.
+- **Réglages** règle la vitesse et les alertes, et montre si le service fonctionne.
 - **Aide** contient les pages que vous lisez maintenant. Elles sont incluses dans l'application et se lisent sans connexion Internet.
 
 La fenêtre s'affiche en français si votre système est en français, et en anglais dans les autres cas.
 
 ## Créer une sauvegarde
 
-Cliquez sur **Nouvelle sauvegarde**. La création se fait en quatre écrans, et vous pouvez revenir en arrière en tout temps.
+Cliquez sur **Nouvelle sauvegarde**. La création se fait en cinq écrans, et vous pouvez revenir en arrière en tout temps.
 
 ### 1. Fichiers
 
@@ -41,13 +39,31 @@ BackupMe vous donne aussi une **clé de récupération**, qui ouvre le coffre si
 
 > **Sans le mot de passe ni la clé, vos fichiers sont perdus.** BackupMe ne garde aucune copie de l'un ou de l'autre et ne peut pas vous dépanner.
 
-### 4. Résumé
+### 4. Horaire
+
+**Fréquence** : chaque heure, chaque jour, chaque semaine, chaque mois ou **À la main**. Si l'ordinateur était éteint à l'heure prévue, la sauvegarde se fait à son retour.
+
+**À chaque sauvegarde**, choisissez ce que deviennent les anciennes versions :
+
+| Choix | Ce qui est gardé |
+| --- | --- |
+| Garder les anciennes versions | Toutes celles du dernier jour, puis une par jour pendant 7 jours, une par semaine pendant 4 semaines et une par mois pendant 12 mois |
+| Remplacer l'ancienne version | La plus récente seulement. Un fichier effacé par erreur disparaît donc du coffre à la sauvegarde suivante |
+
+**Si l'espace manque**, choisissez ce que fait BackupMe :
+
+- **M'avertir et arrêter** : rien n'est effacé sans vous.
+- **Effacer les plus vieilles versions** : BackupMe fait de la place, en gardant toujours au moins les 5 plus récentes.
+
+**Réserver de l'espace sur ce disque** met de la place de côté pour que rien d'autre ne la remplisse. BackupMe l'utilise quand il en a besoin.
+
+### 5. Résumé
 
 Vérifiez, puis cliquez sur **Créer et sauvegarder maintenant**.
 
-## Lancer une sauvegarde
+## Suivre vos sauvegardes
 
-Dans **Mes sauvegardes**, cliquez sur **Sauvegarder maintenant**. Seuls les changements sont copiés, et les anciennes versions restent disponibles.
+**Mes sauvegardes** montre le dernier résultat et la prochaine date. Les petites barres à droite résument les dernières sauvegardes. Pour ne pas attendre l'heure prévue, cliquez sur **Sauvegarder maintenant**. Seuls les changements sont copiés.
 
 | Résultat | Signification |
 | --- | --- |
@@ -56,12 +72,53 @@ Dans **Mes sauvegardes**, cliquez sur **Sauvegarder maintenant**. Seuls les chan
 | Échouée | Aucune nouvelle version. Le message explique pourquoi, et les versions précédentes sont intactes |
 | Arrêtée | Vous avez arrêté la sauvegarde. La prochaine reprendra ce qui est déjà copié |
 
-Gardez la fenêtre ouverte pendant une sauvegarde. Si vous la fermez, BackupMe vous demande d'abord si vous voulez tout arrêter.
+Les sauvegardes prévues se font même si la fenêtre est fermée et si personne n'a ouvert de session. Une sauvegarde prévue qui échoue est reprise après 15 minutes, 1 heure, puis 4 heures.
 
-- **Modifier** change les fichiers choisis. Les versions déjà enregistrées ne changent pas.
+### L'écran Détails
+
+Cliquez sur **Détails** pour voir l'historique, l'horaire et l'espace libre.
+
+- **Modifier l'horaire** change la fréquence, les versions gardées et ce qui arrive si l'espace manque. Une sauvegarde créée avec une ancienne version de BackupMe garde toutes ses versions tant que vous ne changez pas ce choix.
+- **Modifier les fichiers** change les fichiers choisis. Les versions déjà enregistrées ne changent pas.
+- **Suspendre** arrête l'horaire de cette sauvegarde jusqu'à **Reprendre**.
+- **Gérer les versions** permet d'en supprimer une, après le mot de passe.
 - **Retirer** enlève la sauvegarde de la liste, après le mot de passe. Le coffre reste sur son disque et peut encore être ouvert depuis **Restaurer**.
 
-Les anciennes versions ne sont pas encore effacées automatiquement. Le coffre grossit donc avec vos changements.
+Une fois par semaine, BackupMe relit une partie du coffre pour vérifier que vos fichiers sont encore intacts. Tout est relu en 12 semaines.
+
+## L'icône près de l'horloge
+
+BackupMe reste actif quand vous fermez la fenêtre. Son icône montre l'état de vos sauvegardes, et son menu permet de :
+
+- rouvrir la fenêtre, avec **Ouvrir BackupMe**;
+- récupérer des fichiers, avec **Restaurer des fichiers**;
+- faire une pause d'une heure, par exemple pendant une présentation;
+- fermer BackupMe, avec **Quitter**. Les sauvegardes prévues continuent, mais vous ne recevez plus d'alertes.
+
+## Les alertes
+
+BackupMe vous avertit quand une sauvegarde échoue, quand rien n'a réussi depuis plusieurs jours, quand l'espace diminue ou quand des données du coffre sont abîmées. L'avertissement revient une fois par jour tant que le problème dure.
+
+Dans la fenêtre, cliquez sur **Voir le problème** pour lire la cause et les gestes à faire.
+
+## Régler BackupMe
+
+L'écran **Réglages** vaut pour toutes vos sauvegardes.
+
+| Réglage | Effet |
+| --- | --- |
+| Afficher l'icône de BackupMe à l'ouverture de session | Montre l'icône et les alertes dès votre arrivée |
+| Rester actif quand la fenêtre est fermée | Garde l'icône et les alertes |
+| Vitesse | **Discrète** laisse passer vos autres programmes. **Maximale** termine le plus vite possible |
+| Limite d'écriture | Ralentit la copie vers le disque. 0 pour aucune limite |
+| Attendre quand l'ordinateur est sur batterie | La sauvegarde se fait une fois l'ordinateur branché |
+| Alertes | Le nombre de jours sans réussite et l'espace libre qui déclenchent un avertissement |
+
+### Fichiers ouverts, comme ceux d'Outlook
+
+Sous Windows, un programme peut bloquer les fichiers qu'il utilise. Cochez **Sauvegarder les fichiers ouverts, comme ceux d'Outlook** pour les copier quand même. Il faut un compte d'administrateur, et le service doit être installé.
+
+> **À savoir :** vos sauvegardes tournent alors avec tous les droits de votre compte d'administrateur. Laissez cette case vide si vous n'en avez pas besoin.
 
 ## Récupérer des fichiers
 
@@ -85,9 +142,11 @@ Si l'ordinateur est perdu ou brisé, installez BackupMe sur un autre, puis branc
 
 ## Est-ce que le service fonctionne ?
 
-Le service préparera les sauvegardes automatiques de la prochaine étape. Dans cette version, il ne touche pas à vos fichiers, et vos sauvegardes fonctionnent même s'il est arrêté.
+Le service fait les sauvegardes, avec les droits de la personne qui les a créées. Sans lui, vous pouvez encore sauvegarder à la main, mais rien ne se fait tout seul.
 
-Le premier encadré donne la réponse.
+S'il manque ou s'il est trop vieux, **Mes sauvegardes** et **Réglages** affichent un bouton pour l'installer ou le mettre à jour. Un administrateur doit donner son accord.
+
+L'encadré **État du service**, dans **Réglages**, donne la réponse.
 
 | Message | Signification | Quoi faire |
 | --- | --- | --- |
@@ -107,7 +166,7 @@ Le service continue de fonctionner quand la fenêtre est fermée.
 
 L'essai prouve que votre ordinateur peut sauvegarder et récupérer des fichiers sans les abîmer.
 
-1. Ouvrez **État**.
+1. Ouvrez **Réglages**, puis descendez jusqu'à **Essai de sauvegarde**.
 2. Cliquez sur **Lancer l'essai**.
 3. Attendez le résultat. L'essai dure en général quelques secondes, parfois plus sur un ordinateur lent.
 
@@ -127,7 +186,7 @@ Un ✓ veut dire que l'étape a réussi, un ✕ qu'elle a échoué. Le temps est
 
 ## Vérifier l'accès à vos dossiers
 
-La section **Accès à vos dossiers** montre si le service pourra lire les dossiers courants. Il essaie seulement de les ouvrir. Il ne copie rien.
+La section **Accès à vos dossiers** montre si le service peut lire les dossiers courants. Il essaie seulement de les ouvrir. Il ne copie rien.
 
 | Résultat | Signification |
 | --- | --- |
@@ -136,9 +195,7 @@ La section **Accès à vos dossiers** montre si le service pourra lire les dossi
 | Accès partiel | Certains comptes ou certains disques sont lisibles, d'autres non |
 | Aucun dossier | Ce dossier n'existe pas sur l'ordinateur |
 
-La vérification couvre tous les comptes de l'ordinateur. Sur un Mac, un refus est normal tant que l'autorisation n'est pas accordée. Les étapes sont dans [Installation](02-installation.md).
-
-Pour refaire la vérification après un changement, fermez puis rouvrez la fenêtre.
+La vérification couvre tous les comptes de l'ordinateur. Sur un Mac, un refus est normal tant que l'autorisation n'est pas accordée. Cliquez sur **Donner l'accès**, suivez les étapes, puis cliquez sur **Vérifier de nouveau**. Le détail est dans [Installation](02-installation.md).
 
 ## Bien protéger vos fichiers dès maintenant
 

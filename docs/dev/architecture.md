@@ -4,10 +4,11 @@ BackupMe est formé de trois programmes : une fenêtre sans privilèges, un serv
 
 ```mermaid
 flowchart LR
-  F["Fenêtre<br/>Tauri + Svelte"] -->|"sauvegardes lancées à la main"| R
-  F -->|"canal local, JSON"| S["Service<br/>Rust, droits du système"]
+  F["Fenêtre et icône<br/>Tauri + Svelte"] -->|"canal local, JSON"| S["Service<br/>Rust, droits du système"]
   C["Ligne de commande<br/>backupme-service status"] -->|"canal local, JSON"| S
-  S -->|"processus"| R["restic"]
+  S -->|"un processus par sauvegarde"| W["Exécutant<br/>droits de la personne"]
+  W --> R["restic"]
+  F -->|"restauration, ou sans service"| R
   R --> D[("Dépôt chiffré")]
 ```
 
@@ -17,6 +18,9 @@ flowchart LR
 | --- | --- |
 | `crates/core/src/protocol.rs` | Messages entre la fenêtre et le service |
 | `crates/core/src/endpoint.rs`, `client.rs` | Adresse du canal local et client |
+| `crates/account` | Appels au système : identité de l'appelant, lancement avec les droits d'un compte, protection des clés. Seule crate où `unsafe` est permis |
+| `crates/core/src/schedule.rs` | Prochaine date selon l'horaire, changements d'heure compris |
+| `crates/core/src/settings.rs`, `alerts.rs` | Choix de l'utilisateur et problèmes à signaler |
 | `crates/core/src/restic.rs` | Seul endroit qui lance restic |
 | `crates/core/src/selection.rs` | Éléments cochés, leur taille et leur traduction en motifs restic |
 | `crates/core/src/backups.rs` | Sauvegardes de l'utilisateur : réglages, création, lancement, historique |
@@ -26,22 +30,30 @@ flowchart LR
 | `crates/core/src/selftest.rs` | Essai complet sur un dossier témoin |
 | `crates/core/src/access.rs` | Lecture des dossiers personnels permise ou non |
 | `crates/service/src/server.rs` | Écoute, limites et exécution des commandes |
+| `crates/service/src/tasks.rs` | Tâches confiées par chaque compte, file d'attente et reprises |
+| `crates/service/src/worker.rs` | Exécutant : fait une seule sauvegarde, avec les droits de la personne |
+| `crates/service/examples/parcours.rs` | Essai complet avec le service installé et deux comptes |
 | `crates/service/src/platform.rs` | Ce qui change d'un système à l'autre : dossiers, droits du canal, service Windows |
 | `crates/service/src/install.rs` | Installation et retrait sur chaque système |
-| `app/src-tauri` | Coquille Tauri : commandes de la fenêtre, trousseau du système, fermeture prudente |
+| `app/src-tauri` | Coquille Tauri : commandes de la fenêtre, icône et alertes (`background.rs`), lien avec le service (`service.rs`), trousseau du système |
 | `app/src` | Interface Svelte : écrans dans `views`, textes dans `i18n.ts`, règles de cochage dans `rules.ts`, aide dans `help.ts` |
 | `docs` | Documentation, dont les pages affichées dans l'aide |
 
-## Trajet d'une sauvegarde lancée à la main
+## Trajet d'une sauvegarde
 
-Elle ne passe pas par le service. La fenêtre lance restic elle-même, avec les droits de la personne connectée. Un compte ne peut donc ni sauvegarder ni restaurer les fichiers d'un autre.
+1. À la création, la fenêtre confie la tâche au service : identifiant, dossier des réglages, clé de l'ordinateur et horaire. Le service la range sous le compte qui parle, jamais sous un compte nommé dans la requête.
+2. Toutes les 20 secondes, `tasks.rs` cherche une tâche due. Une date manquée est rattrapée une fois, une minute après le démarrage du service.
+3. Le service lance l'exécutant avec les droits du compte : `setuid` sous macOS et Linux; sous Windows, le jeton de la session ouverte, sinon une session « S4U » sans mot de passe. La clé passe par l'entrée standard.
+4. L'exécutant relit les réglages, vérifie l'espace, lance restic, fait le ménage des versions, puis relit un douzième du coffre une fois par semaine.
+5. Il écrit l'historique et transmet la progression au service, une ligne JSON à la fois. Fermer son entrée standard l'arrête.
 
-1. `backups.rs` lit la clé de cet ordinateur dans le trousseau du système.
-2. `selection.rs` calcule l'espace requis et produit la liste des sources et des exclusions.
-3. `restic.rs` lance restic en priorité basse, transmet la progression et l'arrête sur demande.
-4. Le résultat s'ajoute à l'historique, réussi ou non.
+Un échec est repris après 15 minutes, 1 heure et 4 heures. Sur batterie ou en pause, la tâche attend 10 minutes. Sans service, la fenêtre fait la même sauvegarde elle-même.
 
 `selection.rs` et `rules.ts` appliquent la même règle : la case la plus proche décide. Changez les deux ensemble.
+
+### Fichiers ouverts sous Windows
+
+restic lit un fichier verrouillé grâce à un cliché instantané (VSS), réservé aux administrateurs. L'option donne donc à l'exécutant le jeton complet du compte. Elle est éteinte au départ, et seul un administrateur peut l'allumer. Sans elle, l'exécutant perd le groupe des administrateurs et tous les privilèges.
 
 ## Trajet d'une commande au service
 
@@ -70,6 +82,8 @@ Elle ne passe pas par le service. La fenêtre lance restic elle-même, avec les 
 | restic lancé comme programme externe | Sa version est fixée et son empreinte vérifiée par `scripts/fetch-restic.mjs` |
 | Rust, Tauri et TypeScript | Un service léger et une interface commune aux trois systèmes |
 | Un seul travail lourd à la fois | Ne pas ralentir l'ordinateur |
-| `unsafe` interdit dans nos crates | Règle du `Cargo.toml` racine |
+| `unsafe` permis seulement dans `crates/account` | Peu de code à relire de près |
+| Un exécutant par sauvegarde | Un processus qui a perdu ses droits ne peut pas les reprendre |
+| La fenêtre est détruite à la fermeture, pas cachée | La vue web utilise beaucoup de mémoire. Seule l'icône reste |
 
 Pour changer de version de restic, modifiez `VERSION` et les empreintes `SHA256` dans `scripts/fetch-restic.mjs`, à partir du fichier `SHA256SUMS` publié par restic.

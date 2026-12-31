@@ -67,7 +67,12 @@ const FR: Texts = Texts {
     failed: |n| format!("« {n} » a échoué"),
     vault_missing: "Le disque de sauvegarde est introuvable. Il est peut-être débranché.",
     failed_help: "Vos versions précédentes sont intactes. Ouvrez BackupMe pour voir la raison.",
-    late: |n, d| format!("« {n} » est en retard de {d} jours"),
+    late: |n, d| {
+        format!(
+            "« {n} » : rien de réussi depuis {d} jour{}",
+            if d > 1 { "s" } else { "" }
+        )
+    },
     late_help: "Aucune sauvegarde n’a réussi depuis. Ouvrez BackupMe pour voir pourquoi.",
     damaged: |n| format!("Le coffre de « {n} » est abîmé"),
     damaged_help: "Des données du coffre sont illisibles. Ouvrez BackupMe pour voir quoi faire.",
@@ -91,7 +96,12 @@ const EN: Texts = Texts {
     failed: |n| format!("“{n}” failed"),
     vault_missing: "The backup disk cannot be found. It may be unplugged.",
     failed_help: "Your earlier versions are intact. Open BackupMe to see the reason.",
-    late: |n, d| format!("“{n}” is {d} days late"),
+    late: |n, d| {
+        format!(
+            "“{n}”: no success for {d} day{}",
+            if d > 1 { "s" } else { "" }
+        )
+    },
     late_help: "No backup has succeeded since. Open BackupMe to see why.",
     damaged: |n| format!("The vault of “{n}” is damaged"),
     damaged_help: "Some data in the vault cannot be read. Open BackupMe to see what to do.",
