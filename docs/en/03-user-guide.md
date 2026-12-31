@@ -107,6 +107,8 @@ Once a week, BackupMe reads back part of the vault to check that your files are 
 
 The buttons at the top narrow the list. **Problems** shows only what failed, what was interrupted and what has missing files. If you have several backups, the **Backup** menu lets you choose one.
 
+![The History screen: a backup in progress, a successful restore and a failed backup](../images/en/historique.webp)
+
 | Result | Meaning |
 | --- | --- |
 | In progress | The action is not finished |

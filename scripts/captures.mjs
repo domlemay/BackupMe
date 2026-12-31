@@ -123,6 +123,38 @@ function sample(lang) {
     size: bytes,
     state,
   });
+  const entry = (id, action, days, time, seconds, name, more = {}) => ({
+    id,
+    action,
+    state: "success",
+    started: at(days, time),
+    finished: seconds && new Date(Date.parse(at(days, time)) + seconds * 1000).toISOString(),
+    backup: { [work]: "travail", [photos]: "photos", [books]: "compta" }[name] ?? null,
+    name,
+    scheduled: true,
+    error: null,
+    files: 0,
+    added: 0,
+    missing: 0,
+    removed: 0,
+    version: null,
+    place: null,
+    times: 1,
+    ...more,
+  });
+  const history = [
+    entry("h1", "backup", 0, "14:00", null, photos, { state: "running" }),
+    entry("h2", "backup", 0, "14:00", 9, books, { files: 684, added: 4e6 }),
+    entry("h3", "restore", 0, "10:32", 6, work, {
+      version: at(-2, "20:00"),
+      place: `${home}\\Documents\\${L("Entente fournisseur.pdf", "Supplier agreement.pdf")}`,
+      scheduled: false,
+    }),
+    entry("h4", "backup", -1, "20:00", 134, work, { files: 3142, added: 412e6 }),
+    entry("h5", "edit_options", -1, "16:20", 1, work, { scheduled: false }),
+    entry("h6", "backup", -2, "09:00", 3, books, { state: "failed", error: missing, times: 3 }),
+    entry("h7", "check", -3, "20:06", 310, work),
+  ];
   const test = ["prepare", "create_repository", "backup", "verify", "reject_wrong_password", "restore", "compare"];
   return {
     work,
@@ -136,6 +168,7 @@ function sample(lang) {
         preferences: { speed: "quiet", limit: 0, wait_on_battery: true, late_days: 3, low_space: 10, notify_success: false, stay_active: true, start_with_session: true, paused_until: null },
         os: "windows",
       },
+      get_history: history,
       asked_view: null,
       places: {
         home,
@@ -257,7 +290,8 @@ const shots = [
       for (const n of [2, 4]) await p.locator(".items .pick").nth(n).click();
     },
   },
-  { name: "reglages", go: (p) => menu(p, 2) },
+  { name: "historique", go: (p) => menu(p, 2) },
+  { name: "reglages", go: (p) => menu(p, 3) },
   {
     name: "installer-service",
     change: (d) => (d.replies.get_overview.service = "missing"),
@@ -265,13 +299,13 @@ const shots = [
   },
   {
     name: "service",
-    go: (p) => menu(p, 2),
+    go: (p) => menu(p, 3),
     only: (p) => p.locator("section.pad", { has: p.locator("dl") }).first(),
   },
   {
     name: "essai",
     go: async (p) => {
-      await menu(p, 2);
+      await menu(p, 3);
       await p.locator("section.pad > .primary").click();
       await p.locator(".steps").waitFor();
     },
@@ -284,7 +318,7 @@ const shots = [
       d.replies.get_overview.os = d.service.status.os = "macos";
       d.service.check_access.engine = names.map((folder) => ({ folder, readable: 0, denied: 1 }));
     },
-    go: (p) => menu(p, 2),
+    go: (p) => menu(p, 3),
     only: (p) => p.locator("section.pad", { has: p.locator(".warn") }),
   },
 ];
@@ -295,6 +329,15 @@ const server = await createServer({
   root: app,
   configFile: join(app, "vite.config.ts"),
   logLevel: "error",
+  plugins: [
+    {
+      // L'aide peut déjà montrer une image que ce script n'a pas encore faite.
+      name: "images-a-faire",
+      enforce: "pre",
+      resolveId: (id) => (/[\\/]docs[\\/]images[\\/].+\.webp$/.test(id) ? "\0image" : undefined),
+      load: (id) => (id === "\0image" ? 'export default ""' : undefined),
+    },
+  ],
   server: { port: 4179, strictPort: true },
 });
 await server.listen();
