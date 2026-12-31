@@ -2,11 +2,11 @@
 
 Cherchez le message que vous voyez, puis suivez les étapes dans l'ordre.
 
-## Coffre introuvable
+## Sauvegarde introuvable
 
 Le disque de sauvegarde est probablement débranché. Branchez-le, puis réessayez. Sous Windows, vérifiez aussi que sa lettre n'a pas changé. Si elle a changé, redonnez-lui la même dans la **Gestion des disques** de Windows. Pour seulement récupérer des fichiers, utilisez **Ouvrir une autre sauvegarde…** dans **Restaurer**.
 
-![L'écran Détails quand le coffre est introuvable, avec les gestes à faire](../images/fr/probleme.webp)
+![L'écran Détails quand la sauvegarde est introuvable, avec les gestes à faire](../images/fr/probleme.webp)
 
 ## Le serveur ne répond pas ou refuse la connexion
 
@@ -44,6 +44,15 @@ Cliquez sur **Voir la liste**. Les causes les plus courantes :
 - un disque débranché;
 - sur un Mac, un dossier que macOS protège : dans **Réglages**, sous **Accès à vos dossiers**, cliquez sur **Donner l'accès**.
 
+## La destination n'accepte pas certains noms
+
+Cela arrive avec des copies lisibles. Windows et plusieurs clouds refusent certains signes, comme `?`, `:` ou `"`. Un disque peut aussi confondre deux noms qui ne diffèrent que par les majuscules.
+
+1. Cliquez sur **Voir la liste**.
+2. Renommez ces fichiers sur votre ordinateur, puis cliquez sur **Sauvegarder maintenant**.
+
+Un coffre chiffré accepte tous les noms.
+
 ## Une sauvegarde prévue ne s'est pas faite
 
 1. Dans **Mes sauvegardes**, regardez si un message demande d'installer ou de mettre à jour le service.
@@ -51,13 +60,13 @@ Cliquez sur **Voir la liste**. Les causes les plus courantes :
 3. Vérifiez que le disque était branché et l'ordinateur allumé. Sur batterie, BackupMe attend que l'ordinateur soit branché, sauf si vous décochez ce réglage.
 4. Cliquez sur **Sauvegarder maintenant**. Si elle échoue, le message explique pourquoi.
 
-## Des données du coffre sont abîmées
+## Des données de la sauvegarde sont abîmées
 
-BackupMe a relu une partie du coffre et des données ne correspondent plus. Le disque est peut-être en fin de vie.
+BackupMe a relu une partie de la sauvegarde et des données ne correspondent plus. Le disque est peut-être en fin de vie.
 
 1. Ne supprimez rien. Les fichiers intacts restent récupérables.
 2. Créez une nouvelle sauvegarde, de préférence sur un autre disque.
-3. Gardez l'ancien coffre tant que vous pourriez avoir besoin d'une ancienne version.
+3. Gardez l'ancienne sauvegarde tant que vous pourriez avoir besoin d'une ancienne version.
 
 ## Le mot de passe est refusé
 

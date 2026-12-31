@@ -10,6 +10,7 @@ flowchart LR
   W --> R["restic"]
   F -->|"restauration, ou sans service"| R
   R --> D[("Dépôt chiffré")]
+  W -->|"copies lisibles, sans restic"| P[("Fichiers et versions datées")]
 ```
 
 ## Organisation du code
@@ -27,11 +28,12 @@ flowchart LR
 | `crates/core/src/journal.rs` | Historique des actions, écrit par la fenêtre et par l'exécutant |
 | `crates/core/src/copies.rs` | Copies après chaque sauvegarde, copie du mois et copie rapide |
 | `crates/core/src/mirror.rs` | Copie d'un coffre fichier par fichier, chacun vérifié par son empreinte |
+| `crates/core/src/plain.rs` | Copies lisibles : fichiers actuels, versions datées, restauration, contrôle et copies |
 | `crates/core/src/spot.rs` | Un endroit où ranger un coffre : dossier du disque ou dossier d'un serveur |
 | `crates/core/src/server.rs` | Connexion SFTP, clé SSH, empreinte du serveur et pont pour restic |
 | `crates/core/src/vault.rs` | Coffre ouvert : versions, contenu, restauration, clé de récupération |
 | `crates/core/src/disks.rs`, `explorer.rs` | Disques, dossiers cloud, espace libre et contenu des dossiers |
-| `crates/core/tests/sauvegarde.rs` | Parcours complets avec le vrai restic |
+| `crates/core/tests/sauvegarde.rs` | Parcours complets avec le vrai restic, et avec des copies lisibles dans `sauvegarde/lisible.rs` |
 | `crates/core/src/selftest.rs` | Essai complet sur un dossier témoin |
 | `crates/core/src/access.rs` | Lecture des dossiers personnels permise ou non |
 | `crates/service/src/server.rs` | Écoute, limites et exécution des commandes |
@@ -50,7 +52,7 @@ flowchart LR
 1. À la création, la fenêtre confie la tâche au service : identifiant, dossier des réglages, clé de l'ordinateur et horaire. Le service la range sous le compte qui parle, jamais sous un compte nommé dans la requête.
 2. Toutes les 20 secondes, `tasks.rs` cherche une tâche due. Une date manquée est rattrapée une fois, une minute après le démarrage du service.
 3. Le service lance l'exécutant avec les droits du compte : `setuid` sous macOS et Linux; sous Windows, le jeton de la session ouverte, sinon une session « S4U » sans mot de passe. La clé passe par l'entrée standard.
-4. L'exécutant relit les réglages, vérifie l'espace, lance restic, fait le ménage des versions, puis relit un douzième du coffre une fois par semaine.
+4. L'exécutant relit les réglages, vérifie l'espace, lance restic ou `plain.rs`, fait le ménage des versions, puis relit un douzième du coffre une fois par semaine.
 5. Il met à jour les copies ailleurs. L'échec d'une copie donne une alerte, sans changer le résultat de la sauvegarde.
 6. Il écrit l'historique et transmet la progression au service, une ligne JSON à la fois. Fermer son entrée standard l'arrête.
 
@@ -62,11 +64,35 @@ Un échec est repris après 15 minutes, 1 heure et 4 heures. Sur batterie ou en 
 
 restic lit un fichier verrouillé grâce à un cliché instantané (VSS), réservé aux administrateurs. L'option donne donc à l'exécutant le jeton complet du compte. Elle est éteinte au départ, et seul un administrateur peut l'allumer. Sans elle, l'exécutant perd le groupe des administrateurs et tous les privilèges.
 
+## Copies lisibles
+
+`Backup.format` vaut `vault` ou `plain`, et ne change pas après la création. `Vault` cache la différence au reste du code. `plain.rs` passe par `Spot` : un disque et un serveur suivent le même chemin, sans restic.
+
+| Emplacement | Contenu |
+| --- | --- |
+| `Fichiers/` | La dernière version. Le dossier personnel y devient `Dossier personnel` |
+| `Anciennes versions/<date>/` | Fichiers changés ou effacés depuis, sous la date de la dernière version qui les avait |
+| `backupme/copie.json` | Prouve que ce dossier est une copie lisible, et laquelle |
+| `backupme/versions.json` | Liste des versions. Son remplacement termine une sauvegarde |
+| `backupme/<liste>.jsonl.gz` | Fichiers d'une version : taille, date, droits et empreinte SHA-256 |
+
+Le contenu d'un fichier à la version V est donc dans le premier dossier daté, à partir de V, qui a ce fichier. Sinon, il est dans `Fichiers`.
+
+- **Sauvegarde coupée.** Chaque fichier est écrit sous un nom de passage, puis renommé. Ce qui est déjà copié est noté dans `travail/<id>.en-cours`, sur l'ordinateur, et n'est pas refait.
+- **Suppression d'une version.** Elle est d'abord notée dans `versions.json`, puis finie, même après une coupure. Un fichier partagé avec la version d'avant lui est rendu.
+- **Contrôle.** L'empreinte de chaque fichier est relue par douzièmes. Un fichier abîmé est recopié si l'original n'a pas changé.
+- **Listes venues d'ailleurs.** Chaque chemin est validé : aucun ne peut sortir du dossier.
+- **Limites.** Pas de cliché VSS. Les liens symboliques sont gardés dans la liste seulement.
+
+rclone était prévu pour ce format. Le code de `Spot` suffisait déjà, et un programme de moins est installé.
+
 ## Copies ailleurs
 
 Un coffre restic est fait de fichiers jamais modifiés, nommés par leur empreinte SHA-256. `mirror.rs` copie donc ceux qui manquent, vérifie l'empreinte de chacun pendant la copie et retire ceux que la source n'a plus. Aucun mot de passe n'est nécessaire, et les mêmes clés ouvrent la copie. Un fichier abîmé dans la source arrête la copie avant de remplacer quoi que ce soit.
 
-Une copie n'est mise à jour que si son `config` est celui de la source, et une copie du mois que si `copies-du-mois.backupme` est présent. Sans cette preuve, BackupMe écrirait dans le dossier vide d'un disque débranché.
+Pour des copies lisibles, `Plain::mirror` compare les listes de versions et copie ce qui manque.
+
+Une copie n'est mise à jour que si son `config`, ou son `copie.json`, est celui de la source, et une copie du mois que si `copies-du-mois.backupme` est présent. Sans cette preuve, BackupMe écrirait dans le dossier vide d'un disque débranché.
 
 Les clouds sont de simples dossiers, trouvés par `disks::clouds`. L'exécutant sans session ouverte n'atteint pas un NAS relié à la session : le jeton « S4U » de Windows n'a pas d'identifiants réseau, et les volumes réseau de macOS appartiennent à la session.
 

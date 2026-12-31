@@ -6,9 +6,11 @@
 
 Oui, à la fréquence choisie, même si la fenêtre est fermée. Le service doit être installé, l'ordinateur allumé et le disque branché.
 
-### Puis-je ouvrir le coffre sans BackupMe ?
+### Puis-je ouvrir ma sauvegarde sans BackupMe ?
 
-Oui, avec restic, un logiciel libre. Le fichier `LISEZ-MOI.txt` rangé à côté du coffre donne la commande.
+Des copies lisibles s'ouvrent directement dans l'explorateur de fichiers ou le Finder.
+
+Un coffre chiffré s'ouvre aussi, avec restic, un logiciel libre. Le fichier `LISEZ-MOI.txt` rangé à côté du coffre donne la commande.
 
 ### Est-ce que BackupMe est gratuit ?
 
@@ -16,7 +18,7 @@ Oui. C'est un logiciel libre, sous licence GPL v3. Son code est public : https:/
 
 ### Est-ce que mes fichiers sont envoyés quelque part ?
 
-Non. Cette version n'envoie rien sur Internet et ne recueille aucune donnée sur vous.
+Seulement aux endroits que vous choisissez, comme un cloud ou un serveur. BackupMe n'envoie rien d'autre et ne recueille aucune donnée sur vous.
 
 ### Est-ce que BackupMe ralentit l'ordinateur ?
 
@@ -42,6 +44,7 @@ Non, ce n'est pas prévu dans la version 1. BackupMe se concentre sur vos fichie
 | Restauration | L'opération inverse : remettre sur l'ordinateur des fichiers sauvegardés |
 | Destination | L'endroit où la sauvegarde est rangée : disque, clé USB, NAS, cloud ou serveur |
 | Dépôt, ou coffre | Le dossier chiffré qui contient les fichiers sauvegardés et leurs versions |
+| Copies lisibles | Les mêmes fichiers et dossiers que sur l'ordinateur, sans chiffrement |
 | Chiffrement | Une transformation qui rend les fichiers illisibles sans le mot de passe |
 | Version | L'état de vos fichiers à une date donnée |
 | Service | Un programme sans fenêtre, qui travaille en arrière-plan |

@@ -51,6 +51,7 @@ function sample(lang) {
     id,
     name,
     selection: { rules: {}, skip_temporary: true, skip_names: [] },
+    format: "vault",
     folder: `E:\\BackupMe\\${name}`,
     server: null,
     room: null,
@@ -218,7 +219,7 @@ function sample(lang) {
       ...inside.map(([n, s]) => [`${home}\\Documents\\${n}`, s * GB]),
     ]),
     service: {
-      status: { type: "status", service_version: "0.5.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
+      status: { type: "status", service_version: "0.6.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
       check_access: {
         type: "access",
         folders: ["Desktop", "Documents", "Downloads"].map((f) => ({ folder: f, readable: 1, denied: 0 })),
@@ -296,6 +297,14 @@ const shots = [
     },
   },
   { name: "creer-3-protection", go: (p, d) => wizard(p, d, 2) },
+  {
+    name: "copies-lisibles",
+    go: async (p, d) => {
+      await wizard(p, d, 1);
+      await next(p);
+      await p.locator(".format input").nth(1).check();
+    },
+  },
   { name: "creer-4-horaire", go: (p, d) => wizard(p, d, 3) },
   { name: "creer-5-resume", go: (p, d) => wizard(p, d, 4) },
   { name: "details", go: (p) => p.locator(".title").first().click() },

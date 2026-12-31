@@ -2,18 +2,9 @@
 
 > **Rien sur cette page n'est encore disponible dans l'application.** Elle décrit les écrans prévus, qui peuvent changer. Quand une fonction arrive, son explication passe dans le [mode d'emploi](03-mode-emploi.md).
 
-## Coffre chiffré ou copies lisibles
-
-| | Coffre chiffré | Copies lisibles |
-| --- | --- | --- |
-| S'ouvre sans BackupMe | Non | Oui |
-| Protégé si le disque est volé | Oui | Non |
-| Convient pour | Documents personnels, clients, cloud | Photos ou fichiers à consulter partout |
-
-Le coffre chiffré existe déjà. Les copies lisibles s'ajouteront comme deuxième choix.
-
 ## Aussi prévu
 
+- Des modèles pour sauvegarder les bases de données et les machines virtuelles.
 - Un essai de restauration automatique chaque mois.
 - La recherche d'un fichier dans les anciennes versions.
 
@@ -24,8 +15,8 @@ Le coffre chiffré existe déjà. Les copies lisibles s'ajouteront comme deuxiè
 | 1. Fondations | Le service, la fenêtre et l'essai. Terminé |
 | 2. Sauvegarder et restaurer | Vos vrais fichiers, dans un coffre chiffré sur un disque local. Terminé |
 | 3. Automatique et surveillé | L'horaire, les alertes, l'espace disque et les anciennes versions. Terminé |
-| 4. Toutes les destinations | USB, NAS, cloud, serveurs, copies supplémentaires et copie complète du mois. Terminé, c'est la version actuelle |
-| 5. Copies lisibles | Des copies qui s'ouvrent sans BackupMe |
+| 4. Toutes les destinations | USB, NAS, cloud, serveurs, copies supplémentaires et copie complète du mois. Terminé |
+| 5. Copies lisibles | Des copies qui s'ouvrent sans BackupMe. Terminé, c'est la version actuelle |
 | 6. Bases de données et machines virtuelles | Des commandes avant et après la sauvegarde |
 | 7. Bêta publique | Des installateurs pour Windows, macOS et Linux |
 | 8. Version 1.0 | Des applications signées, reconnues par Windows et macOS |

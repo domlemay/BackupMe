@@ -6,9 +6,11 @@
 
 Yes, as often as you chose, even with the window closed. The service must be installed, the computer on and the drive plugged in.
 
-### Can I open the vault without BackupMe?
+### Can I open my backup without BackupMe?
 
-Yes, with restic, a free program. The `LISEZ-MOI.txt` file next to the vault gives the command.
+Readable copies open directly in File Explorer or the Finder.
+
+An encrypted vault opens too, with restic, a free program. The `LISEZ-MOI.txt` file next to the vault gives the command.
 
 ### Is BackupMe free?
 
@@ -16,7 +18,7 @@ Yes. It is free software under the GPL v3 licence. Its code is public: https://g
 
 ### Are my files sent anywhere?
 
-No. This version sends nothing over the Internet and collects no data about you.
+Only to the places you choose, such as a cloud or a server. BackupMe sends nothing else and collects no data about you.
 
 ### Does BackupMe slow the computer down?
 
@@ -42,6 +44,7 @@ No, this is not planned for version 1. BackupMe focuses on your important files 
 | Restore | The reverse: putting backed-up files back on the computer |
 | Destination | Where the backup is stored: drive, USB key, NAS, cloud or server |
 | Repository, or vault | The encrypted folder that holds the backed-up files and their versions |
+| Readable copies | The same files and folders as on the computer, without encryption |
 | Encryption | A transformation that makes files unreadable without the password |
 | Version | The state of your files on a given date |
 | Service | A program without a window that works in the background |
