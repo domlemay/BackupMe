@@ -4,23 +4,35 @@
 //! va dans le trousseau du système, et le mot de passe n'est jamais gardé.
 
 use crate::{
-    disks,
-    restic::{Error as ResticError, Problems, Progress, Restic},
+    alerts::Space,
+    disks, power,
+    restic::{Error as ResticError, Problems, Progress, Restic, Snapshot},
     selection::{temporary_folders, valid_name_pattern, Selection},
+    settings::{Keep, Options, Preferences, WhenFull},
     vault::{disk_error, Vault},
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs, io,
+    fs::{self, File, TryLockError},
+    io,
     io::Write,
     path::{Path, PathBuf},
-    sync::{atomic::AtomicBool, Mutex, MutexGuard, PoisonError},
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
 pub const MIN_PASSWORD: usize = 10;
 const HISTORY: usize = 30;
 /// Sous-dossier qui contient le dépôt restic.
 const VAULT_FOLDER: &str = "coffre";
+/// Fichier vide qui garde de la place sur le disque.
+const RESERVE_FILE: &str = "reserve.backupme";
+/// Le manque de place n'efface jamais les versions les plus récentes.
+pub const MIN_VERSIONS: usize = 5;
+/// Le contrôle hebdomadaire relit une part du coffre : tout est relu en 12 semaines.
+const CHECK_PARTS: u32 = 12;
+const CHECK_EVERY_DAYS: i64 = 7;
 
 /// Garde les clés des coffres. En pratique, le trousseau du système.
 pub trait Secrets: Send + Sync {
@@ -30,7 +42,7 @@ pub trait Secrets: Send + Sync {
 }
 
 /// Erreur montrée à l'utilisateur, traduite par la fenêtre selon son code.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum Error {
     InvalidName,
@@ -57,6 +69,11 @@ pub enum Error {
     DiskFull,
     Cancelled,
     NotFound,
+    InvalidSchedule,
+    /// Un autre travail est en cours pour cette personne.
+    Busy,
+    /// Sauvegarde automatique remise à plus tard : batterie ou pause.
+    Deferred,
     Other {
         detail: String,
     },
@@ -69,6 +86,7 @@ impl From<ResticError> for Error {
             ResticError::RepositoryMissing => Error::VaultMissing,
             ResticError::DiskFull => Error::DiskFull,
             ResticError::Cancelled => Error::Cancelled,
+            ResticError::Locked => Error::Busy,
             e => Error::Other {
                 detail: e.to_string(),
             },
@@ -92,9 +110,41 @@ pub struct Backup {
     /// Dernières exécutions, la plus récente en premier.
     #[serde(default)]
     pub runs: Vec<Run>,
+    #[serde(default)]
+    pub options: Options,
+    /// Dernier contrôle réussi du coffre.
+    #[serde(default)]
+    pub checked: Option<String>,
+    #[serde(default)]
+    pub check_part: u32,
+    /// Le dernier contrôle a trouvé des données abîmées.
+    #[serde(default)]
+    pub damaged: bool,
 }
 
 impl Backup {
+    pub fn last_success(&self) -> Option<&Run> {
+        self.runs
+            .iter()
+            .find(|r| matches!(r.outcome, Outcome::Success | Outcome::Incomplete))
+    }
+
+    fn reserve_path(&self) -> PathBuf {
+        self.folder.join(RESERVE_FILE)
+    }
+
+    /// Place du disque de destination. `None` s'il est débranché.
+    pub fn space(&self) -> Option<Space> {
+        if !is_vault(&self.vault_path()) {
+            return None;
+        }
+        Some(Space {
+            free: fs4::available_space(&self.folder).ok()?,
+            total: fs4::total_space(&self.folder).ok()?,
+            reserved: fs::metadata(self.reserve_path()).map_or(0, |m| m.len()),
+        })
+    }
+
     pub fn vault_path(&self) -> PathBuf {
         self.folder.join(VAULT_FOLDER)
     }
@@ -109,6 +159,24 @@ pub struct Run {
     pub bytes: u64,
     pub added: u64,
     pub problems: Problems,
+    /// Raison d'un échec.
+    #[serde(default)]
+    pub error: Option<Error>,
+    /// La sauvegarde a réussi, mais pas le ménage ou le contrôle du coffre.
+    #[serde(default)]
+    pub upkeep: Option<Error>,
+    /// Lancée par l'horaire, et non à la main.
+    #[serde(default)]
+    pub scheduled: bool,
+}
+
+/// Façon de lancer une sauvegarde.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Launch<'a> {
+    /// Exigé si la clé de cet ordinateur manque.
+    pub password: Option<&'a str>,
+    pub scheduled: bool,
+    pub open_files: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +195,8 @@ pub struct NewBackup {
     pub selection: Selection,
     /// Dossier où ranger la sauvegarde. Un sous-dossier à son nom y est créé.
     pub destination: PathBuf,
+    #[serde(default)]
+    pub options: Options,
 }
 
 /// Ce qu'il faut savoir d'une destination avant de la choisir.
@@ -144,6 +214,8 @@ pub struct Destination {
 struct Settings {
     version: u32,
     backups: Vec<Backup>,
+    #[serde(default)]
+    preferences: Preferences,
 }
 
 pub struct Backups {
@@ -151,7 +223,6 @@ pub struct Backups {
     home: Option<PathBuf>,
     restic: Restic,
     secrets: Box<dyn Secrets>,
-    settings: Mutex<()>,
 }
 
 impl Backups {
@@ -167,12 +238,34 @@ impl Backups {
             home,
             restic,
             secrets,
-            settings: Mutex::new(()),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, ()> {
-        self.settings.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock_file(&self, name: &str) -> Result<File, Error> {
+        fs::create_dir_all(&self.dir)?;
+        Ok(File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.dir.join(name))?)
+    }
+
+    /// La fenêtre et le service écrivent dans les mêmes réglages. Le verrou
+    /// tombe quand le fichier rendu est fermé.
+    fn lock(&self) -> Result<File, Error> {
+        let f = self.lock_file("reglages.verrou")?;
+        f.lock()?;
+        Ok(f)
+    }
+
+    /// Une seule sauvegarde à la fois, même entre la fenêtre et le service.
+    fn lock_job(&self) -> Result<File, Error> {
+        let f = self.lock_file("travail.verrou")?;
+        match f.try_lock() {
+            Ok(()) => Ok(f),
+            Err(TryLockError::WouldBlock) => Err(Error::Busy),
+            Err(TryLockError::Error(e)) => Err(e.into()),
+        }
     }
 
     fn read(&self) -> Result<Settings, Error> {
@@ -183,7 +276,7 @@ impl Backups {
             }),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Settings {
                 version: 1,
-                backups: Vec::new(),
+                ..Settings::default()
             }),
             Err(e) => Err(e.into()),
         }
@@ -201,7 +294,7 @@ impl Backups {
     }
 
     fn change<T>(&self, id: &str, f: impl FnOnce(&mut Backup) -> T) -> Result<T, Error> {
-        let _guard = self.lock();
+        let _guard = self.lock()?;
         let mut s = self.read()?;
         let b = s
             .backups
@@ -214,8 +307,31 @@ impl Backups {
     }
 
     pub fn list(&self) -> Result<Vec<Backup>, Error> {
-        let _guard = self.lock();
         Ok(self.read()?.backups)
+    }
+
+    pub fn preferences(&self) -> Result<Preferences, Error> {
+        Ok(self.read()?.preferences)
+    }
+
+    pub fn set_preferences(&self, p: Preferences) -> Result<(), Error> {
+        let _guard = self.lock()?;
+        let mut s = self.read()?;
+        s.preferences = p;
+        self.write(&s)
+    }
+
+    /// Change l'horaire et la conservation.
+    pub fn update_options(&self, id: &str, options: Options) -> Result<(), Error> {
+        if !options.schedule.is_valid() {
+            return Err(Error::InvalidSchedule);
+        }
+        self.change(id, |b| {
+            b.options = options;
+            if options.reserve == 0 {
+                let _ = fs::remove_file(b.reserve_path());
+            }
+        })
     }
 
     pub fn get(&self, id: &str) -> Result<Backup, Error> {
@@ -288,6 +404,9 @@ impl Backups {
     ) -> Result<Backup, Error> {
         let name = new.name.trim().to_owned();
         check_selection(&new.selection)?;
+        if !new.options.schedule.is_valid() {
+            return Err(Error::InvalidSchedule);
+        }
         if password.chars().count() < MIN_PASSWORD || password.contains('\0') {
             return Err(Error::PasswordTooShort);
         }
@@ -304,6 +423,10 @@ impl Backups {
             selection: new.selection,
             folder: place.folder,
             runs: Vec::new(),
+            options: new.options,
+            checked: None,
+            check_part: 0,
+            damaged: false,
         };
         let unwritable = |e: io::Error| Error::DestinationUnwritable {
             detail: e.to_string(),
@@ -312,7 +435,7 @@ impl Backups {
         let made = self
             .fill_vault(&backup, password, recovery_key)
             .and_then(|()| {
-                let _guard = self.lock();
+                let _guard = self.lock()?;
                 let mut s = self.read()?;
                 s.backups.push(backup.clone());
                 self.write(&s)
@@ -360,7 +483,7 @@ impl Backups {
             Ok(_) | Err(Error::VaultMissing) => {}
             Err(e) => return Err(e),
         }
-        let _guard = self.lock();
+        let _guard = self.lock()?;
         let mut s = self.read()?;
         s.backups.retain(|b| b.id != id);
         self.write(&s)?;
@@ -373,6 +496,11 @@ impl Backups {
         let b = self.get(id)?;
         let secret = self.secrets.get(id).ok_or(Error::KeyMissing)?;
         Ok(self.vault(b.vault_path(), secret, true))
+    }
+
+    /// Clé de cet ordinateur, à confier au service.
+    pub fn computer_key(&self, id: &str) -> Option<String> {
+        self.secrets.get(id)
     }
 
     /// Coffre ouvert avec le mot de passe ou la clé de récupération.
@@ -407,16 +535,26 @@ impl Backups {
     pub fn run(
         &self,
         id: &str,
-        password: Option<&str>,
+        launch: Launch,
         cancel: &AtomicBool,
         on_progress: &mut dyn FnMut(Progress),
     ) -> Result<Run, Error> {
         let b = self.get(id)?;
+        let prefs = self.preferences()?;
         let started = jiff::Timestamp::now();
-        let result = self.run_now(&b, password, cancel, on_progress);
+        if launch.scheduled {
+            let paused = b.options.paused || prefs.paused_until.is_some_and(|t| t > started);
+            if paused || (prefs.wait_on_battery && power::on_battery()) {
+                return Err(Error::Deferred);
+            }
+        }
+        let _job = self.lock_job()?;
+        let result = self.run_now(&b, &prefs, launch, cancel, on_progress);
         // Rien n'a commencé : la fenêtre demande le mot de passe.
-        if let Err(e @ (Error::KeyMissing | Error::WrongPassword)) = result {
-            return Err(e);
+        if let Err(e @ (Error::KeyMissing | Error::WrongPassword)) = &result {
+            if !launch.scheduled {
+                return Err(e.clone());
+            }
         }
         let mut run = Run {
             started: started.to_string(),
@@ -426,38 +564,82 @@ impl Backups {
             bytes: 0,
             added: 0,
             problems: Problems::default(),
+            error: None,
+            upkeep: None,
+            scheduled: launch.scheduled,
         };
-        match &result {
-            Ok(r) => {
+        let vault = match result {
+            Ok((r, vault)) => {
                 run.outcome = if r.problems.count == 0 {
                     Outcome::Success
                 } else {
                     Outcome::Incomplete
                 };
                 (run.files, run.bytes, run.added) = (r.files, r.bytes, r.added);
-                run.problems = r.problems.clone();
+                run.problems = r.problems;
+                Some(vault)
             }
-            Err(Error::Cancelled) => run.outcome = Outcome::Cancelled,
-            Err(_) => {}
+            Err(Error::Cancelled) => {
+                run.outcome = Outcome::Cancelled;
+                None
+            }
+            Err(e) => {
+                run.error = Some(e);
+                None
+            }
+        };
+        // Noté avant le ménage, qui peut être long ou interrompu.
+        self.record(id, &run)?;
+        if let Some(vault) = vault {
+            if let Err(e) = self.upkeep(&b, &vault, &run, cancel) {
+                if e != Error::Cancelled {
+                    run.upkeep = Some(e);
+                    self.record(id, &run)?;
+                }
+            }
         }
+        fill_reserve(&b);
+        match (run.outcome, &run.error) {
+            (Outcome::Cancelled, _) => Err(Error::Cancelled),
+            (_, Some(e)) => Err(e.clone()),
+            _ => Ok(run),
+        }
+    }
+
+    fn record(&self, id: &str, run: &Run) -> Result<(), Error> {
         self.change(id, |b| {
+            // Le même essai mis à jour, ou le même échec répété le même jour :
+            // une seule ligne, pour ne pas pousser les réussites hors de la liste.
+            let day = |r: &Run| r.started.get(..10).map(str::to_owned);
+            let same = b.runs.first().is_some_and(|r| {
+                r.started == run.started
+                    || (run.scheduled
+                        && r.scheduled
+                        && run.outcome == Outcome::Failed
+                        && r.outcome == Outcome::Failed
+                        && r.error == run.error
+                        && day(r) == day(run))
+            });
+            if same {
+                b.runs.remove(0);
+            }
             b.runs.insert(0, run.clone());
             b.runs.truncate(HISTORY);
-        })?;
-        result.map(|_| run)
+        })
     }
 
     fn run_now(
         &self,
         b: &Backup,
-        password: Option<&str>,
+        prefs: &Preferences,
+        launch: Launch,
         cancel: &AtomicBool,
         on_progress: &mut dyn FnMut(Progress),
-    ) -> Result<crate::restic::BackupReport, Error> {
+    ) -> Result<(crate::restic::BackupReport, Vault), Error> {
         if !is_vault(&b.vault_path()) {
             return Err(Error::VaultMissing);
         }
-        let vault = match password {
+        let mut vault = match launch.password {
             Some(p) => {
                 let v = self.unlock(&b.id, p)?;
                 if self.secrets.get(&b.id).is_none() {
@@ -467,6 +649,7 @@ impl Backups {
             }
             None => self.known_vault(&b.id)?,
         };
+        vault.tune(prefs.speed, prefs.limit, launch.open_files);
         let selection = self.effective(&b.selection, Some(&b.folder));
         let mut plan = selection.plan().map_err(|p| Error::Other {
             detail: p.display().to_string(),
@@ -482,45 +665,195 @@ impl Backups {
         if plan.sources.is_empty() {
             return Err(Error::SourcesMissing);
         }
-        self.check_space(b, &selection, cancel)?;
-        let mut report = vault.backup(&plan, cancel, on_progress)?;
+        // La place réservée sert justement à cette sauvegarde.
+        let _ = fs::remove_file(b.reserve_path());
+        let required = needed(b, &selection, cancel)?;
+        self.ensure_room(b, &vault, required, cancel)?;
+        let mut attempt = || {
+            watching(&b.folder, cancel, |flag| {
+                Ok(vault.backup(&plan, flag, on_progress)?)
+            })
+        };
+        let mut report = match attempt() {
+            Err(Error::DiskFull) if b.options.when_full == WhenFull::MakeRoom => {
+                self.ensure_room(b, &vault, required.max(floor(&b.folder)), cancel)?;
+                attempt()?
+            }
+            other => other?,
+        };
         report.problems.merge(missing);
-        Ok(report)
+        Ok((report, vault))
     }
 
-    fn check_space(
+    /// Vérifie la place, et efface de vieilles versions si l'utilisateur l'a permis.
+    fn ensure_room(
         &self,
         b: &Backup,
-        selection: &Selection,
+        vault: &Vault,
+        required: u64,
         cancel: &AtomicBool,
     ) -> Result<(), Error> {
-        let disks = disks::list();
-        let Some(free) = disks::containing(&disks, &b.folder).map(|d| d.free) else {
-            return Ok(());
-        };
-        let last = b
-            .runs
-            .iter()
-            .find(|r| matches!(r.outcome, Outcome::Success | Outcome::Incomplete))
-            .and_then(|r| r.started.parse::<jiff::Timestamp>().ok());
-        let size = selection
-            .measure(
-                last.and_then(|t| std::time::SystemTime::try_from(t).ok()),
-                cancel,
-            )
-            .ok_or(Error::Cancelled)?;
-        let required = if last.is_some() {
-            size.newer_bytes
-        } else {
-            // Une première copie interrompue reprend ce qui est déjà rangé.
-            size.bytes
-                .saturating_sub(folder_size(&b.vault_path(), cancel))
-        };
-        if required > free {
-            return Err(Error::NotEnoughSpace { required, free });
+        loop {
+            // Une place inconnue ne bloque pas : la surveillance continue pendant la copie.
+            let Ok(free) = fs4::available_space(&b.folder) else {
+                return Ok(());
+            };
+            let required = required.saturating_add(floor(&b.folder));
+            if required <= free {
+                return Ok(());
+            }
+            let missing = Error::NotEnoughSpace { required, free };
+            if b.options.when_full != WhenFull::MakeRoom {
+                return Err(missing);
+            }
+            let mine = own_versions(vault)?;
+            if mine.len() <= MIN_VERSIONS {
+                return Err(missing);
+            }
+            if let Some(oldest) = mine.last() {
+                vault.forget_one(&oldest.id, cancel)?;
+            }
         }
-        Ok(())
     }
+
+    /// Ménage des anciennes versions et contrôle périodique du coffre.
+    fn upkeep(
+        &self,
+        b: &Backup,
+        vault: &Vault,
+        run: &Run,
+        cancel: &AtomicBool,
+    ) -> Result<(), Error> {
+        let keep: &[&str] = match b.options.keep {
+            Keep::All => &[],
+            Keep::History => &[
+                "--keep-within",
+                "1d",
+                "--keep-daily",
+                "7",
+                "--keep-weekly",
+                "4",
+                "--keep-monthly",
+                "12",
+            ],
+            // Une version incomplète ne remplace jamais la précédente.
+            Keep::Last if run.outcome == Outcome::Success => &["--keep-last", "1"],
+            Keep::Last => &[],
+        };
+        if !keep.is_empty() {
+            if let Some(last) = vault.versions()?.first() {
+                vault.forget(&last.hostname, keep, cancel)?;
+            }
+        }
+        let now = jiff::Timestamp::now();
+        let recent = b
+            .checked
+            .as_ref()
+            .and_then(|t| t.parse::<jiff::Timestamp>().ok())
+            .is_some_and(|t| now.duration_since(t).as_hours() < CHECK_EVERY_DAYS * 24);
+        if recent && !b.damaged {
+            return Ok(());
+        }
+        let part = b.check_part % CHECK_PARTS + 1;
+        match vault.check_part(part, CHECK_PARTS, cancel) {
+            Ok(()) => self.change(&b.id, |b| {
+                b.checked = Some(now.to_string());
+                // Après un échec, la même part est relue : elle vient de réussir.
+                b.damaged = false;
+                b.check_part = part;
+            }),
+            // Un disque débranché pendant le contrôle n'est pas un coffre abîmé.
+            Err(ResticError::Failed { .. }) if is_vault(&b.vault_path()) => {
+                self.change(&b.id, |b| b.damaged = true)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
+/// Versions faites par cet ordinateur, de la plus récente à la plus ancienne.
+fn own_versions(vault: &Vault) -> Result<Vec<Snapshot>, Error> {
+    let mut all = vault.versions()?;
+    let host = all.first().map(|v| v.hostname.clone());
+    all.retain(|v| Some(&v.hostname) == host.as_ref());
+    Ok(all)
+}
+
+/// Place à toujours laisser libre : 1 % du disque, 500 Mo au plus.
+fn floor(folder: &Path) -> u64 {
+    fs4::total_space(folder).map_or(0, |t| (t / 100).min(500_000_000))
+}
+
+/// Remet de côté la place demandée, sans remplir le disque. `Space::reserved`
+/// montre ce qui a vraiment pu être réservé.
+fn fill_reserve(b: &Backup) {
+    let Ok(free) = fs4::available_space(&b.folder) else {
+        return;
+    };
+    let size = b.options.reserve.min(free.saturating_sub(floor(&b.folder)));
+    if size == 0 || !is_vault(&b.vault_path()) {
+        return;
+    }
+    let path = b.reserve_path();
+    let made = File::create(&path).and_then(|f| fs4::FileExt::allocate(&f, size));
+    if made.is_err() {
+        let _ = fs::remove_file(&path);
+    }
+}
+
+/// Exécute `f` et l'arrête si le disque se remplit, par exemple à cause d'un
+/// autre programme.
+fn watching<T>(
+    folder: &Path,
+    cancel: &AtomicBool,
+    f: impl FnOnce(&AtomicBool) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let (stop, full, done) = (
+        AtomicBool::new(false),
+        AtomicBool::new(false),
+        AtomicBool::new(false),
+    );
+    let limit = floor(folder) / 2;
+    thread::scope(|s| {
+        s.spawn(|| {
+            let mut checked = Instant::now();
+            while !done.load(Ordering::Relaxed) {
+                if cancel.load(Ordering::Relaxed) {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                if checked.elapsed() > Duration::from_secs(2) {
+                    checked = Instant::now();
+                    if fs4::available_space(folder).is_ok_and(|free| free < limit) {
+                        full.store(true, Ordering::Relaxed);
+                        stop.store(true, Ordering::Relaxed);
+                    }
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        });
+        let result = f(&stop);
+        done.store(true, Ordering::Relaxed);
+        match result {
+            Err(Error::Cancelled) if full.load(Ordering::Relaxed) => Err(Error::DiskFull),
+            r => r,
+        }
+    })
+}
+
+/// Place requise au plus, avant compression.
+fn needed(b: &Backup, selection: &Selection, cancel: &AtomicBool) -> Result<u64, Error> {
+    let last = b
+        .last_success()
+        .and_then(|r| r.started.parse::<jiff::Timestamp>().ok());
+    let since = last.and_then(|t| std::time::SystemTime::try_from(t).ok());
+    let size = selection.measure(since, cancel).ok_or(Error::Cancelled)?;
+    Ok(if last.is_some() {
+        size.newer_bytes
+    } else {
+        // Une première copie interrompue reprend ce qui est déjà rangé.
+        size.bytes
+            .saturating_sub(folder_size(&b.vault_path(), cancel))
+    })
 }
 
 fn folder_size(path: &Path, cancel: &AtomicBool) -> u64 {

@@ -25,6 +25,8 @@ pub enum Error {
     RepositoryMissing,
     DiskFull,
     Cancelled,
+    /// Un autre travail utilise le dépôt.
+    Locked,
     /// restic a échoué, avec son message.
     Failed {
         code: Option<i32>,
@@ -41,6 +43,7 @@ impl fmt::Display for Error {
             Error::RepositoryMissing => write!(f, "dépôt introuvable"),
             Error::DiskFull => write!(f, "disque plein"),
             Error::Cancelled => write!(f, "opération annulée"),
+            Error::Locked => write!(f, "dépôt déjà utilisé"),
             Error::Failed { code, message } => {
                 write!(f, "restic a échoué (code {code:?}) : {message}")
             }
@@ -140,6 +143,12 @@ pub fn default_binary() -> PathBuf {
     if let Some(p) = std::env::var_os("BACKUPME_RESTIC") {
         return p.into();
     }
+    bundled_binary()
+}
+
+/// restic rangé à côté de l'exécutable, sans tenir compte de l'environnement :
+/// une personne ne doit pas pouvoir le remplacer dans un travail du service.
+pub fn bundled_binary() -> PathBuf {
     let file = if cfg!(windows) {
         "restic.exe"
     } else {
@@ -154,15 +163,36 @@ pub fn default_binary() -> PathBuf {
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Place laissée aux autres programmes pendant un long travail.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Speed {
+    /// Priorité basse et la moitié des processeurs.
+    #[default]
+    Quiet,
+    /// Priorité un peu basse et les trois quarts des processeurs.
+    Normal,
+    Max,
+}
+
 #[derive(Debug, Clone)]
 pub struct Restic {
     binary: PathBuf,
+    pub speed: Speed,
+    /// Débit d'écriture au plus, en Mo par seconde. Zéro : sans limite.
+    pub limit: u32,
+    /// Lire les fichiers ouverts par un cliché du disque. Windows seulement,
+    /// avec les droits d'administrateur.
+    pub open_files: bool,
 }
 
 impl Restic {
     pub fn new(binary: impl Into<PathBuf>) -> Self {
         Self {
             binary: binary.into(),
+            speed: Speed::Quiet,
+            limit: 0,
+            open_files: false,
         }
     }
 
@@ -170,13 +200,17 @@ impl Restic {
         self.configure(Command::new(&self.binary))
     }
 
-    /// Pour un long travail : laisse la priorité et la moitié des processeurs
-    /// aux autres programmes.
+    /// Pour un long travail : laisse de la place aux autres programmes.
     fn quiet_command(&self) -> Command {
         #[cfg(unix)]
         let mut c = {
             let mut c = Command::new("/usr/bin/nice");
-            c.args(["-n", "10"]).arg(&self.binary);
+            let nice = match self.speed {
+                Speed::Quiet => "10",
+                Speed::Normal => "5",
+                Speed::Max => "0",
+            };
+            c.args(["-n", nice]).arg(&self.binary);
             self.configure(c)
         };
         #[cfg(windows)]
@@ -184,11 +218,19 @@ impl Restic {
             use std::os::windows::process::CommandExt;
             const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
             let mut c = self.command();
-            c.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+            c.creation_flags(match self.speed {
+                Speed::Max => CREATE_NO_WINDOW,
+                _ => CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
+            });
             c
         };
         let cores = thread::available_parallelism().map_or(1, |n| n.get());
-        c.env("GOMAXPROCS", (cores / 2).max(1).to_string())
+        let used = match self.speed {
+            Speed::Quiet => cores / 2,
+            Speed::Normal => cores * 3 / 4,
+            Speed::Max => cores,
+        };
+        c.env("GOMAXPROCS", used.max(1).to_string())
             .env("RESTIC_PROGRESS_FPS", "2");
         c
     }
@@ -429,6 +471,14 @@ impl Repository<'_> {
             self.restic.quiet_command(),
             ["backup", "--tag", "backupme", "--group-by", "host"],
         );
+        if self.restic.limit > 0 {
+            // restic compte en Kio par seconde.
+            c.arg("--limit-upload")
+                .arg((u64::from(self.restic.limit) * 1_000_000 / 1024).to_string());
+        }
+        if self.restic.open_files && cfg!(windows) {
+            c.arg("--use-fs-snapshot");
+        }
         c.arg("--files-from-raw")
             .arg(sources.path())
             .arg("--exclude-file")
@@ -454,6 +504,36 @@ impl Repository<'_> {
             added: s.data_added_packed,
             problems,
         })
+    }
+
+    /// Contrôle la structure du dépôt et relit une partie de ses données.
+    /// Les `of` parties couvrent ensemble tout le dépôt.
+    pub fn check_part(&self, part: u32, of: u32, cancel: &AtomicBool) -> Result<(), Error> {
+        let subset = format!("--read-data-subset={part}/{of}");
+        self.long(["check", "--retry-lock", "1m", &subset], cancel)
+    }
+
+    /// Efface les versions de `host` que `keep` ne garde pas, et l'espace
+    /// qu'elles occupaient.
+    pub fn forget(&self, host: &str, keep: &[&str], cancel: &AtomicBool) -> Result<(), Error> {
+        let fixed = ["forget", "--prune", "--retry-lock", "1m"];
+        let filter = ["--tag", "backupme", "--group-by", "host", "--host", host];
+        self.long(fixed.iter().chain(&filter).chain(keep), cancel)
+    }
+
+    /// Efface une version précise.
+    pub fn forget_one(&self, id: &str, cancel: &AtomicBool) -> Result<(), Error> {
+        self.long(["forget", "--prune", "--retry-lock", "1m", id], cancel)
+    }
+
+    fn long<I, S>(&self, args: I, cancel: &AtomicBool) -> Result<(), Error>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let c = self.prepare(self.restic.quiet_command(), args);
+        let done = follow(c, cancel, &mut |_| {})?;
+        check_status(done.status, &done.stderr)
     }
 
     /// Restaure `names`, pris dans le dossier `parent` d'une version, vers
@@ -632,6 +712,7 @@ fn check_status(status: ExitStatus, stderr: &str) -> Result<(), Error> {
     match status.code() {
         Some(0) => Ok(()),
         Some(10) => Err(Error::RepositoryMissing),
+        Some(11) => Err(Error::Locked),
         Some(12) => Err(Error::WrongPassword),
         _ if lower.contains("no space left") || lower.contains("not enough space") => {
             Err(Error::DiskFull)

@@ -32,9 +32,8 @@ pub fn listen() -> io::Result<Listener> {
         .name(endpoint::name()?)
         .try_overwrite(true)
         .create_sync()?;
-    // Tous les comptes peuvent interroger le service : les commandes actuelles
-    // n'acceptent aucun chemin et ne nomment aucun compte. À resserrer avant
-    // d'ajouter une commande qui lit ou écrit des fichiers d'utilisateur.
+    // Tous les comptes peuvent interroger le service, qui demande au système
+    // le compte de chaque appelant et ne lui montre que ses propres tâches.
     fs::set_permissions(path, fs::Permissions::from_mode(0o666))?;
     Ok(listener)
 }

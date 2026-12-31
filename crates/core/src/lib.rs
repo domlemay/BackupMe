@@ -1,13 +1,17 @@
 //! Code partagé par le service et la fenêtre de BackupMe.
 
 pub mod access;
+pub mod alerts;
 pub mod backups;
 pub mod client;
 pub mod disks;
 pub mod endpoint;
 pub mod explorer;
+pub mod power;
 pub mod protocol;
 pub mod restic;
+pub mod schedule;
 pub mod selection;
 pub mod selftest;
+pub mod settings;
 pub mod vault;

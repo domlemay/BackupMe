@@ -1,6 +1,10 @@
 //! Boucle d'écoute du canal local.
 
-use crate::platform;
+use crate::{
+    platform,
+    tasks::{Refusal, Tasks},
+};
+use backupme_account::Caller;
 use backupme_core::{
     access, endpoint,
     protocol::{Command, ErrorCode, Request, Response, Status, MAX_REQUEST_BYTES, VERSION},
@@ -29,10 +33,12 @@ struct Service {
     /// Un seul travail lourd à la fois, pour ne pas ralentir l'ordinateur.
     job: Mutex<()>,
     connections: AtomicUsize,
+    tasks: Tasks,
 }
 
 pub fn run() -> io::Result<()> {
-    let work_dir = platform::data_dir().join("travail");
+    let data = platform::data_dir();
+    let work_dir = data.join("travail");
     fs::create_dir_all(&work_dir)?;
     // Restes d'un essai interrompu par un arrêt brusque.
     for entry in fs::read_dir(&work_dir)?.flatten() {
@@ -42,16 +48,17 @@ pub fn run() -> io::Result<()> {
     }
     let listener = platform::listen()?;
     eprintln!("BackupMe écoute sur {}", endpoint::path());
-    serve(
-        listener,
-        Arc::new(Service {
-            started: Instant::now(),
-            restic: Restic::new(default_binary()),
-            work_dir,
-            job: Mutex::new(()),
-            connections: AtomicUsize::new(0),
-        }),
-    );
+    let service = Arc::new(Service {
+        started: Instant::now(),
+        restic: Restic::new(default_binary()),
+        work_dir,
+        job: Mutex::new(()),
+        connections: AtomicUsize::new(0),
+        tasks: Tasks::load(&data, std::env::current_exe()?)?,
+    });
+    let worker = Arc::clone(&service);
+    thread::spawn(move || worker.tasks.work(&worker.job));
+    serve(listener, service);
     Ok(())
 }
 
@@ -95,14 +102,15 @@ fn answer(conn: Stream, service: &Service) -> io::Result<()> {
     conn.by_ref()
         .take(MAX_REQUEST_BYTES)
         .read_until(b'\n', &mut line)?;
-    let mut out = serde_json::to_vec(&service.handle(&line))?;
+    let caller = backupme_account::caller(conn.get_ref())?;
+    let mut out = serde_json::to_vec(&service.handle(&line, &caller))?;
     out.push(b'\n');
     conn.get_mut().write_all(&out)?;
     conn.get_mut().flush()
 }
 
 impl Service {
-    fn handle(&self, line: &[u8]) -> Response {
+    fn handle(&self, line: &[u8], caller: &Caller) -> Response {
         // La version se lit d'abord : une commande future doit donner « mauvaise version ».
         let version = serde_json::from_slice::<serde_json::Value>(line)
             .ok()
@@ -118,12 +126,41 @@ impl Service {
             None => return error(ErrorCode::BadRequest, "requête illisible"),
         }
         match serde_json::from_slice::<Request>(line) {
-            Ok(r) => self.execute(r.command),
+            Ok(r) => self.execute(r.command, caller),
             Err(_) => error(ErrorCode::BadRequest, "commande inconnue"),
         }
     }
 
-    fn execute(&self, command: Command) -> Response {
+    fn execute(&self, command: Command, caller: &Caller) -> Response {
+        // Le compte vient du système, jamais de la requête.
+        let me = &caller.account;
+        let done = match command {
+            Command::Tasks => Ok(()),
+            Command::Enroll(e) => self.tasks.enroll(me, e),
+            Command::Withdraw { id } => self.tasks.withdraw(me, &id),
+            Command::Run { id } => self.tasks.request(me, &id),
+            Command::Cancel { id } => {
+                self.tasks.cancel(me, &id);
+                Ok(())
+            }
+            Command::AllowOpenFiles { account, allow } => {
+                if !caller.admin {
+                    return error(ErrorCode::Refused, "réservé aux administrateurs");
+                }
+                self.tasks.allow_open_files(account, allow)
+            }
+            other => return self.examine(other),
+        };
+        match done {
+            Ok(()) => Response::Tasks(self.tasks.list(me)),
+            Err(Refusal::Invalid) => error(ErrorCode::BadRequest, "demande invalide"),
+            Err(Refusal::Unknown) => error(ErrorCode::Refused, "sauvegarde inconnue"),
+            Err(Refusal::Io(e)) => error(ErrorCode::Failed, e),
+        }
+    }
+
+    /// Commandes qui ne concernent aucun compte.
+    fn examine(&self, command: Command) -> Response {
         match command {
             Command::Status => Response::Status(Status {
                 service_version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -137,6 +174,7 @@ impl Service {
             Command::SelfTest => {
                 self.exclusive(|| Response::SelfTest(selftest::run(&self.restic, &self.work_dir)))
             }
+            _ => error(ErrorCode::BadRequest, "commande inconnue"),
         }
     }
 
@@ -163,8 +201,18 @@ fn error(code: ErrorCode, message: impl Into<String>) -> Response {
 mod tests {
     use super::*;
 
+    fn ask(s: &Service, line: &[u8]) -> Response {
+        let caller = Caller {
+            account: backupme_account::current().unwrap(),
+            admin: false,
+        };
+        s.handle(line, &caller)
+    }
+
     fn service() -> Service {
+        let dir = tempfile::tempdir().unwrap();
         Service {
+            tasks: Tasks::load(dir.path(), "absent".into()).unwrap(),
             started: Instant::now(),
             restic: Restic::new("absent"),
             work_dir: std::env::temp_dir(),
@@ -183,16 +231,23 @@ mod tests {
     #[test]
     fn rejects_garbage_unknown_commands_and_other_versions() {
         let s = service();
-        assert_eq!(code(s.handle(b"")), ErrorCode::BadRequest);
-        assert_eq!(code(s.handle(b"\xff\xfe\n")), ErrorCode::BadRequest);
+        assert_eq!(code(ask(&s, b"")), ErrorCode::BadRequest);
+        assert_eq!(code(ask(&s, b"\xff\xfe\n")), ErrorCode::BadRequest);
         assert_eq!(
-            code(s.handle(br#"{"version":1,"command":"format_disk"}"#)),
+            code(ask(&s, br#"{"version":2,"command":"format_disk"}"#)),
             ErrorCode::BadRequest
         );
         assert_eq!(
-            code(s.handle(br#"{"version":2,"command":"new_thing"}"#)),
+            code(ask(&s, br#"{"version":3,"command":"new_thing"}"#)),
             ErrorCode::WrongVersion
         );
+    }
+
+    #[test]
+    fn only_an_administrator_grants_open_files() {
+        let line =
+            br#"{"version":2,"command":{"allow_open_files":{"account":"S-1-5","allow":true}}}"#;
+        assert_eq!(code(ask(&service(), line)), ErrorCode::Refused);
     }
 
     #[test]
@@ -200,14 +255,14 @@ mod tests {
         let s = service();
         let _running = s.job.lock().unwrap();
         assert_eq!(
-            code(s.handle(br#"{"version":1,"command":"self_test"}"#)),
+            code(ask(&s, br#"{"version":2,"command":"self_test"}"#)),
             ErrorCode::Busy
         );
     }
 
     #[test]
     fn status_works_without_restic() {
-        match service().handle(br#"{"version":1,"command":"status"}"#) {
+        match ask(&service(), br#"{"version":2,"command":"status"}"#) {
             Response::Status(s) => assert_eq!(s.restic_version, None),
             other => panic!("{other:?}"),
         }
