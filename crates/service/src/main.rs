@@ -67,6 +67,8 @@ fn dispatch(arg: &str) -> Result<bool> {
         }
         // Réservé au service, qui le lance pour chaque sauvegarde.
         "worker" => worker::run(std::env::args().nth(2))?,
+        // Réservé à restic, qui joint ainsi un serveur SFTP.
+        backupme_core::server::BRIDGE_ARG => std::process::exit(backupme_core::server::bridge()),
         "selftest-local" => {
             let report = selftest::run(&Restic::new(default_binary()), &std::env::temp_dir());
             return print(Response::SelfTest(report));

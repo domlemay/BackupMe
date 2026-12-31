@@ -42,8 +42,23 @@ Choose a location and a folder. BackupMe creates a subfolder there with the name
 | Cloud: OneDrive, Dropbox, iCloud or Google Drive | BackupMe writes to the cloud's folder on your computer, then the cloud uploads it. The backup therefore takes up space on the computer too |
 | SharePoint library | Sync it with OneDrive first, then choose its folder with **Browse…** |
 | NAS or shared folder | Connect to it first in File Explorer or the Finder, then choose it with **Browse…**. On Windows, an address such as `\\NAS\Backups` works too |
+| Server or VPS | Choose **A server or a VPS (SFTP)…**. BackupMe connects to it by itself, even when nobody is signed in |
 
 > **Cloud and NAS: stay signed in.** A NAS is connected to your session, and so is uploading to a cloud. If nobody is signed in at the planned time, a backup to a NAS fails and is tried again later. BackupMe cannot confirm that the cloud has finished uploading: check it in the cloud's icon.
+
+#### On a server or a VPS
+
+You need a server that accepts SFTP connections over SSH, and an account on that server. Your hosting provider or the person who runs the server gives you these details.
+
+1. Choose **A server or a VPS (SFTP)…**.
+2. Fill in **Server address**, **Port**, **User name**, **Server password** and **Folder on the server**, then click **Connect**.
+3. When asked **Is this really your server?**, compare the fingerprint shown with the one your provider gives, then click **Yes, this is my server**.
+
+![The form to connect to a server, with the fingerprint to check](../images/en/serveur.webp)
+
+The server password is used only once and is never saved. BackupMe adds its own key to your account on the server, then uses that key. If the server's fingerprint ever changes, BackupMe refuses to connect and warns you.
+
+Your files are encrypted before they leave. The free space is shown only if the server reports it, and space cannot be set aside there.
 
 ### 3. Protection
 
@@ -115,7 +130,7 @@ Once a week, BackupMe reads back part of the vault to check that your files are 
 A backup on a single drive disappears with that drive. In **Details**, the **Copies elsewhere** section lets you keep more of them.
 
 1. Click **Add a copy**.
-2. Choose the location, on another drive than the main backup.
+2. Choose the location: another drive than the main backup, a cloud, a NAS or a server.
 3. Choose when, then click **Add**.
 
 | When | What is kept |
@@ -217,6 +232,8 @@ Every restored file is read back and verified.
 ### On another computer
 
 If the computer is lost or broken, install BackupMe on another one, then plug in the backup drive. In **Restore**, choose **Open another backup…**, select the folder that has the name of the backup, then enter the password or the recovery key.
+
+If the backup is on a server, choose **Open a backup on a server…** instead and connect with the server password.
 
 ## Is the service running?
 

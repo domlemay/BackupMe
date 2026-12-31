@@ -8,6 +8,16 @@ Le disque de sauvegarde est probablement débranché. Branchez-le, puis réessay
 
 ![L'écran Détails quand le coffre est introuvable, avec les gestes à faire](../images/fr/probleme.webp)
 
+## Le serveur ne répond pas ou refuse la connexion
+
+Les versions déjà enregistrées ne sont pas touchées.
+
+- **Le serveur ne répond pas** : vérifiez votre connexion Internet, puis que le serveur est allumé et que son adresse et son port n'ont pas changé. Une sauvegarde prévue est reprise plus tard.
+- **Le serveur refuse le nom d'utilisateur, le mot de passe ou cet ordinateur** : la clé de BackupMe a peut-être été retirée du serveur. Dans **Détails**, cliquez sur **Rétablir la connexion** et entrez le mot de passe du serveur.
+- **Ce serveur n'a plus la même empreinte** : le serveur a été réinstallé, ou un autre ordinateur se fait passer pour lui. Demandez la nouvelle empreinte à votre hébergeur. Utilisez **Rétablir la connexion** seulement si elle est identique à celle affichée.
+- **Ce serveur n'accepte pas les clés SSH** : demandez à votre hébergeur de les activer. BackupMe en a besoin, car il n'enregistre pas votre mot de passe.
+- **Le trousseau de cet ordinateur n'est pas disponible** : sous Linux, installez GNOME Keyring ou KWallet, puis rouvrez votre session.
+
 ## Une copie n'est pas à jour
 
 La sauvegarde principale n'est pas touchée. Dans **Détails**, la section **Copies ailleurs** donne la raison.

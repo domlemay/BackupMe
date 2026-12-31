@@ -380,3 +380,7 @@ dd { margin: 0; font-weight: 600; }
   #app > * { display: none; }
   #app > .sheet { display: block; font: 16px/1.6 Consolas, Menlo, monospace; white-space: pre-wrap; }
 }
+.port { width: 110px; }
+.notice.stack { display: grid; scroll-margin-bottom: 130px; align-items: start; justify-items: start; }
+.notice.stack strong { display: inline-flex; align-items: center; gap: 10px; }
+.notice.stack p, .notice.stack .path { color: inherit; }

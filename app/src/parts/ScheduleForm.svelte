@@ -3,7 +3,14 @@
   import { t, weekday } from "../i18n";
   import Choice from "./Choice.svelte";
 
-  let { options = $bindable() }: { options: Options } = $props();
+  let {
+    options = $bindable(),
+    remote = false,
+  }: {
+    options: Options;
+    /** Un serveur ne laisse pas réserver de place. */
+    remote?: boolean;
+  } = $props();
   const s = t.schedule;
   const GB = 1_000_000_000;
 
@@ -115,28 +122,30 @@
         onpick={() => (options = { ...options, when_full: k })}
       />
     {/each}
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={options.reserve > 0}
-        onchange={(e) => (options = { ...options, reserve: e.currentTarget.checked ? 10 * GB : 0 })}
-      />
-      <span><strong>{s.reserve}</strong><br />{s.reserveHelp}</span>
-    </label>
-    {#if options.reserve > 0}
-      <label class="field narrow">
-        {s.reserveSize}
+    {#if !remote}
+      <label class="check">
         <input
-          type="number"
-          min="1"
-          max="100000"
-          value={Math.round(options.reserve / GB)}
-          onchange={(e) => {
-            const n = Math.max(1, Math.round(e.currentTarget.valueAsNumber || 1));
-            options = { ...options, reserve: n * GB };
-          }}
+          type="checkbox"
+          checked={options.reserve > 0}
+          onchange={(e) => (options = { ...options, reserve: e.currentTarget.checked ? 10 * GB : 0 })}
         />
+        <span><strong>{s.reserve}</strong><br />{s.reserveHelp}</span>
       </label>
+      {#if options.reserve > 0}
+        <label class="field narrow">
+          {s.reserveSize}
+          <input
+            type="number"
+            min="1"
+            max="100000"
+            value={Math.round(options.reserve / GB)}
+            onchange={(e) => {
+              const n = Math.max(1, Math.round(e.currentTarget.valueAsNumber || 1));
+              options = { ...options, reserve: n * GB };
+            }}
+          />
+        </label>
+      {/if}
     {/if}
   </fieldset>
 </section>

@@ -124,16 +124,31 @@ export interface Backup {
   name: string;
   selection: Selection;
   folder: string;
+  server: Server | null;
   runs: Run[];
   options: Options;
   checked: string | null;
   damaged: boolean;
   copies: Copy[];
 }
+/** Serveur ou VPS joint par SFTP. `fingerprint` : clé acceptée par la personne. */
+export interface Server {
+  host: string;
+  port: number;
+  user: string;
+  fingerprint: string;
+}
+/** Le mot de passe sert une fois, puis il est oublié. */
+export interface Account {
+  server: Server;
+  password: string;
+  folder: string;
+}
 export interface NewBackup {
   name: string;
   selection: Selection;
   destination: string;
+  server: Server | null;
   options: Options;
 }
 export interface Destination {
@@ -159,6 +174,7 @@ export type CopyWhen = { every: "backup" } | { every: "month"; keep: number };
 export interface Copy {
   id: string;
   folder: string;
+  server: Server | null;
   when: CopyWhen;
   done: string | null;
   error: Failure | null;
@@ -200,7 +216,9 @@ export interface Restored {
 export type Failure =
   | { code: "not_enough_space"; required: number; free: number }
   | { code: "invalid_pattern"; pattern: string }
-  | { code: "destination_unwritable" | "other"; detail: string }
+  | { code: "destination_unwritable" | "server_unreachable" | "other"; detail: string }
+  | { code: "server_changed"; found: string }
+  | { code: "several_vaults"; names: string[] }
   | {
       code:
         | "invalid_name"
@@ -217,6 +235,9 @@ export type Failure =
         | "not_found"
         | "invalid_schedule"
         | "busy"
+        | "server_refused"
+        | "server_no_keys"
+        | "keychain_missing"
         | "deferred";
     };
 
@@ -227,7 +248,12 @@ export const api = {
     invoke<Size | null>("measure", { token, selection }),
   stopMeasures: () => invoke<void>("stop_measures"),
   pickFolder: () => invoke<string | null>("pick_folder"),
-  destination: (value: NewBackup) => invoke<Destination>("destination", { new: value }),
+  destination: (value: NewBackup, serverPassword: string) =>
+    invoke<Destination>("destination", { new: value, serverPassword }),
+  serverFingerprint: (host: string, port: number) =>
+    invoke<string>("server_fingerprint", { host, port }),
+  reconnect: (id: string, copy: string | null, a: Account) =>
+    invoke<void>("reconnect", { id, copy, server: a.server, serverPassword: a.password }),
   newRecoveryKey: () => invoke<string>("new_recovery_key"),
   saveRecoveryKey: (name: string, text: string) =>
     invoke<boolean>("save_recovery_key", { name, text }),
@@ -243,20 +269,32 @@ export const api = {
   cancelTask: (id: string) => invoke<void>("cancel_task", { id }),
   deleteVersion: (id: string, version: string, password: string) =>
     invoke<void>("delete_version", { id, version, password }),
-  create: (value: NewBackup, password: string, recoveryKey: string) =>
-    invoke<Backup>("create_backup", { new: value, password, recoveryKey }),
+  create: (value: NewBackup, password: string, recoveryKey: string, serverPassword: string) =>
+    invoke<Backup>("create_backup", { new: value, password, recoveryKey, serverPassword }),
   updateSelection: (id: string, selection: Selection) =>
     invoke<void>("update_selection", { id, selection }),
   forget: (id: string, password: string) => invoke<void>("forget_backup", { id, password }),
   run: (id: string, password: string | null) => invoke<Run | null>("run_backup", { id, password }),
-  addCopy: (id: string, folder: string, when: CopyWhen) =>
-    invoke<Copy>("add_copy", { id, folder, when }),
+  addCopy: (id: string, folder: string, a: Account | null, when: CopyWhen) =>
+    invoke<Copy>("add_copy", {
+      id,
+      folder: a?.folder ?? folder,
+      server: a?.server ?? null,
+      serverPassword: a?.password ?? "",
+      when,
+    }),
   removeCopy: (id: string, copy: string) => invoke<void>("remove_copy", { id, copy }),
   quickCopy: (id: string, folder: string, verify: boolean) =>
     invoke<string>("quick_copy", { id, folder, verify }),
   cancel: () => invoke<void>("cancel_job"),
-  openVault: (password: string, id: string | null, folder: string | null) =>
-    invoke<void>("open_vault", { id, folder, password }),
+  openVault: (password: string, id: string | null, folder: string | null, a: Account | null = null) =>
+    invoke<void>("open_vault", {
+      id,
+      folder,
+      server: a?.server ?? null,
+      serverPassword: a?.password ?? "",
+      password,
+    }),
   closeVault: () => invoke<void>("close_vault"),
   versions: (source: Source) => invoke<Version[]>("versions", { source }),
   browse: (source: Source, version: Version, folder: string) =>

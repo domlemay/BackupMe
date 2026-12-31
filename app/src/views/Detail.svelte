@@ -7,9 +7,11 @@
   import Bar from "../parts/Bar.svelte";
   import Copies from "../parts/Copies.svelte";
   import Icon from "../parts/Icon.svelte";
+  import Reconnect from "../parts/Reconnect.svelte";
   import Missing from "../parts/Missing.svelte";
   import ScheduleForm from "../parts/ScheduleForm.svelte";
   import Working from "../parts/Working.svelte";
+  import { placeName } from "../places";
   import { runs, start, stop, working } from "../runs.svelte";
 
   let {
@@ -23,6 +25,7 @@
   let draft = $state.raw<Options | null>(null);
   let versions = $state.raw<Version[] | null>(null);
   let managing = $state(false);
+  let reconnecting = $state(false);
   let asking = $state.raw<{ kind: "forget" } | { kind: "version"; version: Version } | null>(null);
   let error = $state("");
   let busy = $state(false);
@@ -50,6 +53,8 @@
     if (spaceCodes.includes(f.code)) return "space";
     if (f.code === "vault_missing" || f.code === "sources_missing") return f.code;
     if (f.code === "key_missing" || f.code === "wrong_password") return "key";
+    if (f.code === "server_unreachable" || f.code === "server_changed") return f.code;
+    if (f.code === "server_refused" || f.code === "server_no_keys") return "server_refused";
     return "other";
   }
   const problems = $derived(
@@ -59,6 +64,7 @@
           title: t.alerts.failed,
           text: `${a.error ? `${errorText(a.error)} ` : ""}${t.alerts.safe}`,
           steps: t.alerts.steps[stepsFor(a.error)],
+          server: !!row.server && !!a.error?.code.startsWith("server_"),
         };
       if (a.kind === "late")
         return { title: t.alerts.late(a.days), text: t.alerts.safe, steps: t.alerts.steps.late };
@@ -66,7 +72,9 @@
         return {
           title: t.alerts.copy_failed,
           text: `${a.folder} : ${errorText(a.error)}`,
-          steps: t.alerts.steps.copy,
+          steps: a.error.code.startsWith("server_")
+            ? [t.alerts.steps.copy[0]!, ...t.alerts.steps[stepsFor(a.error)]]
+            : t.alerts.steps.copy,
         };
       if (a.kind === "low_space")
         return { title: t.alerts.low_space(bytes(a.free)), text: "", steps: t.alerts.steps.space };
@@ -103,7 +111,7 @@
     <h1>{t.schedule.title}</h1>
     <p>{t.schedule.intro}</p>
   </header>
-  <ScheduleForm bind:options={draft} />
+  <ScheduleForm bind:options={draft} remote={!!row.server} />
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
   <footer>
     <span></span>
@@ -151,6 +159,11 @@
         <ul>
           {#each p.steps as s (s)}<li>{s}</li>{/each}
         </ul>
+        {#if "server" in p && p.server}
+          <div class="actions start">
+            <button type="button" class="secondary" onclick={() => (reconnecting = true)}>{t.server.reconnect}</button>
+          </div>
+        {/if}
       </div>
     </section>
   {/each}
@@ -202,12 +215,15 @@
           <dt>{d.lastCheck}</dt>
           <dd>{row.checked ? soon(row.checked) : d.notChecked}</dd>
           <dt>{d.destination}</dt>
-          <dd class="path">{row.folder}</dd>
+          <dd class="path">
+            {placeName(row)}
+            {#if row.server}<br /><button type="button" class="link" onclick={() => (reconnecting = true)}>{t.server.reconnect}</button>{/if}
+          </dd>
         </dl>
         {#if row.space}
           <Bar value={1 - row.space.free / row.space.total} label={t.wizard.used} />
           <p class="small">{t.wizard.freeOf(bytes(row.space.free), bytes(row.space.total))}</p>
-        {:else}<p class="warn">{d.disconnected}</p>{/if}
+        {:else if !row.server}<p class="warn">{d.disconnected}</p>{/if}
         <p class="small">{d.checkHelp}</p>
       </section>
       <div class="actions start">
@@ -259,7 +275,7 @@
   {const a = $derived(asking)}
   <AskPassword
     title={a.kind === "forget" ? t.home.forgetTitle(row.name) : d.deleteTitle(when(a.version.time))}
-    help={a.kind === "forget" ? t.home.forgetHelp(row.folder) : d.deleteHelp}
+    help={a.kind === "forget" ? t.home.forgetHelp(placeName(row)) : d.deleteHelp}
     confirm={a.kind === "forget" ? d.remove : d.deleteConfirm}
     danger
     onclose={() => (asking = null)}
@@ -274,5 +290,13 @@
       }
       await refresh();
     }}
+  />
+{/if}
+{#if reconnecting && row.server}
+  <Reconnect
+    id={row.id}
+    server={row.server}
+    folder={row.folder}
+    onclose={() => (reconnecting = false)}
   />
 {/if}

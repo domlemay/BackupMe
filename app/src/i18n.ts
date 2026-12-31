@@ -167,6 +167,15 @@ const fr = {
         "Créez une nouvelle sauvegarde, sur un autre disque de préférence. Celui-ci est peut-être en fin de vie.",
       ],
       late: ["Vérifiez que l’ordinateur et le disque de sauvegarde sont allumés à l’heure prévue.", "Lancez la sauvegarde maintenant pour vérifier qu’elle réussit."],
+      server_unreachable: [
+        "Vérifiez que le serveur est allumé et que cet ordinateur est connecté au réseau.",
+        "Si son adresse a changé, cliquez sur Rétablir la connexion.",
+      ],
+      server_changed: [
+        "Si le serveur vient d’être réinstallé ou remplacé, cliquez sur Rétablir la connexion.",
+        "Sinon, demandez à la personne qui s’en occupe avant de continuer.",
+      ],
+      server_refused: ["Cliquez sur Rétablir la connexion et entrez le mot de passe du serveur."],
       other: ["Réessayez. Si l’erreur revient, notez le message affiché."],
     },
     safe: "Vos versions précédentes sont intactes, mais les changements faits depuis ne sont pas protégés.",
@@ -252,7 +261,7 @@ const fr = {
     skipNamesHelp: "Un nom par ligne. L’étoile remplace n’importe quoi, comme *.iso.",
     destinationTitle: "Où ranger la sauvegarde ?",
     destinationIntro:
-      "Un disque externe, un NAS ou un dossier cloud. Vous pourrez ajouter des copies ailleurs dans Détails.",
+      "Un disque externe, un NAS, un dossier cloud ou un serveur. Vous pourrez ajouter des copies ailleurs dans Détails.",
     disk: "Endroit",
     disks: "Disques et NAS connectés",
     clouds: "Clouds",
@@ -311,6 +320,7 @@ const fr = {
     intro: "Choisissez une date, puis cochez ce que vous voulez retrouver.",
     backup: "Sauvegarde",
     openOther: "Ouvrir une autre sauvegarde…",
+    openServer: "Ouvrir une sauvegarde sur un serveur…",
     otherTitle: "Ouvrir une autre sauvegarde",
     otherHelp: "Choisissez le dossier de la sauvegarde, par exemple sur le disque d’un ordinateur perdu.",
     none: "Aucune sauvegarde dans la liste. Vous pouvez ouvrir celle d’un autre ordinateur.",
@@ -367,6 +377,12 @@ const fr = {
     key_missing: "La clé de ce coffre manque sur cet ordinateur.",
     wrong_password: "Ce mot de passe ou cette clé n’ouvre pas le coffre.",
     vault_missing: "Coffre introuvable. Le disque est peut-être débranché.",
+    several_vaults: (names: string) => `Ce dossier contient plusieurs sauvegardes : ${names}. Ajoutez au dossier le nom de celle que vous voulez.`,
+    server_unreachable: "Le serveur ne répond pas.",
+    server_changed: "Ce serveur n’a plus la même empreinte. BackupMe ne lui a rien envoyé.",
+    server_refused: "Le serveur refuse le nom d’utilisateur, le mot de passe ou cet ordinateur.",
+    server_no_keys: "Le mot de passe est bon, mais ce serveur n’accepte pas les clés SSH. Activez-les dans ses réglages.",
+    keychain_missing: "Le trousseau de cet ordinateur n’est pas disponible. Il est requis pour garder l’accès au serveur.",
     disk_full: "Le disque est plein. Vos versions précédentes sont intactes.",
     cancelled: "Arrêté.",
     invalid_schedule: "Cet horaire n’est pas valide.",
@@ -374,6 +390,28 @@ const fr = {
     deferred: "Remise à plus tard : pause ou batterie.",
     not_found: "Cette sauvegarde n’est plus dans la liste.",
     other: "Une erreur est survenue.",
+  },
+  server: {
+    group: "Serveurs",
+    option: "Un serveur ou un VPS (SFTP)…",
+    host: "Adresse du serveur",
+    port: "Port",
+    user: "Nom d’utilisateur",
+    password: "Mot de passe du serveur",
+    folder: "Dossier sur le serveur",
+    folderHelp: "À partir de votre dossier personnel sur le serveur. Commencez par / pour un chemin complet.",
+    help: "Le mot de passe sert une seule fois, pour autoriser cet ordinateur. BackupMe ne le garde pas.",
+    openHelp: "Le mot de passe sert à lire cette sauvegarde. BackupMe l’oublie quand vous la fermez.",
+    connect: "Se connecter",
+    connecting: "Connexion au serveur…",
+    checkTitle: "Est-ce bien votre serveur ?",
+    checkHelp: "Voici l’empreinte qui l’identifie. Si vous la connaissez, comparez-la. Votre mot de passe n’a pas encore été envoyé.",
+    changedTitle: "Ce serveur n’a plus la même empreinte",
+    changedHelp: "C’est normal s’il vient d’être réinstallé ou remplacé. Sinon, un autre ordinateur se fait peut-être passer pour lui : n’envoyez pas votre mot de passe.",
+    accept: "Oui, c’est mon serveur",
+    reconnect: "Rétablir la connexion",
+    reconnectTitle: "Rétablir la connexion au serveur",
+    reconnectHelp: "Si l’adresse, le nom d’utilisateur ou le serveur a changé, ou s’il refuse cet ordinateur.",
   },
   copies: {
     title: "Copies ailleurs",
@@ -669,6 +707,15 @@ const en: typeof fr = {
         "Create a new backup, preferably on another disk. This one may be failing.",
       ],
       late: ["Check that the computer and the backup disk are on at the planned time.", "Start the backup now to check that it succeeds."],
+      server_unreachable: [
+        "Check that the server is on and that this computer is connected to the network.",
+        "If its address has changed, click Restore the connection.",
+      ],
+      server_changed: [
+        "If the server was just reinstalled or replaced, click Restore the connection.",
+        "Otherwise, ask the person who looks after it before going on.",
+      ],
+      server_refused: ["Click Restore the connection and enter the server password."],
       other: ["Try again. If the error comes back, write down the message shown."],
     },
     safe: "Your earlier versions are intact, but changes made since then are not protected.",
@@ -752,7 +799,7 @@ const en: typeof fr = {
     skipNamesHelp: "One name per line. A star stands for anything, as in *.iso.",
     destinationTitle: "Where should the backup go?",
     destinationIntro:
-      "An external drive, a NAS or a cloud folder. You can add copies elsewhere in Details.",
+      "An external drive, a NAS, a cloud folder or a server. You can add copies elsewhere in Details.",
     disk: "Place",
     disks: "Drives and connected NAS",
     clouds: "Clouds",
@@ -810,6 +857,7 @@ const en: typeof fr = {
     intro: "Choose a date, then check what you want back.",
     backup: "Backup",
     openOther: "Open another backup…",
+    openServer: "Open a backup on a server…",
     otherTitle: "Open another backup",
     otherHelp: "Choose the backup folder, for example on the disk of a lost computer.",
     none: "No backup in the list. You can open one from another computer.",
@@ -863,6 +911,12 @@ const en: typeof fr = {
     key_missing: "This computer does not have the key to this vault.",
     wrong_password: "This password or key does not open the vault.",
     vault_missing: "Vault not found. The disk may be unplugged.",
+    several_vaults: (names) => `This folder contains several backups: ${names}. Add the name of the one you want to the folder.`,
+    server_unreachable: "The server is not answering.",
+    server_changed: "This server no longer has the same fingerprint. BackupMe sent it nothing.",
+    server_refused: "The server refuses the user name, the password or this computer.",
+    server_no_keys: "The password is correct, but this server does not accept SSH keys. Turn them on in its settings.",
+    keychain_missing: "This computer’s keychain is not available. It is needed to keep access to the server.",
     disk_full: "The disk is full. Your earlier versions are intact.",
     cancelled: "Stopped.",
     invalid_schedule: "This schedule is not valid.",
@@ -870,6 +924,28 @@ const en: typeof fr = {
     deferred: "Put off: paused or on battery.",
     not_found: "This backup is no longer in the list.",
     other: "Something went wrong.",
+  },
+  server: {
+    group: "Servers",
+    option: "A server or a VPS (SFTP)…",
+    host: "Server address",
+    port: "Port",
+    user: "User name",
+    password: "Server password",
+    folder: "Folder on the server",
+    folderHelp: "Starting from your home folder on the server. Begin with / for a full path.",
+    help: "The password is used only once, to authorize this computer. BackupMe does not keep it.",
+    openHelp: "The password is used to read this backup. BackupMe forgets it when you close it.",
+    connect: "Connect",
+    connecting: "Connecting to the server…",
+    checkTitle: "Is this really your server?",
+    checkHelp: "Here is the fingerprint that identifies it. If you know it, compare them. Your password has not been sent yet.",
+    changedTitle: "This server no longer has the same fingerprint",
+    changedHelp: "This is normal if it was just reinstalled or replaced. Otherwise, another computer may be posing as it: do not send your password.",
+    accept: "Yes, this is my server",
+    reconnect: "Restore the connection",
+    reconnectTitle: "Restore the connection to the server",
+    reconnectHelp: "If the address, the user name or the server has changed, or if it refuses this computer.",
   },
   copies: {
     title: "Copies elsewhere",
@@ -1071,8 +1147,11 @@ export function errorText(e: Failure): string {
   switch (e.code) {
     case "not_enough_space":
       return t.errors.not_enough_space(bytes(e.required), bytes(e.free));
+    case "several_vaults":
+      return t.errors.several_vaults(e.names.join(", "));
     case "invalid_pattern":
       return `${t.errors.invalid_pattern} ${e.pattern}`;
+    case "server_unreachable":
     case "destination_unwritable":
     case "other":
       return `${t.errors[e.code]} ${e.detail}`;

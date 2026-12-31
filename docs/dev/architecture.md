@@ -27,6 +27,8 @@ flowchart LR
 | `crates/core/src/journal.rs` | Historique des actions, écrit par la fenêtre et par l'exécutant |
 | `crates/core/src/copies.rs` | Copies après chaque sauvegarde, copie du mois et copie rapide |
 | `crates/core/src/mirror.rs` | Copie d'un coffre fichier par fichier, chacun vérifié par son empreinte |
+| `crates/core/src/spot.rs` | Un endroit où ranger un coffre : dossier du disque ou dossier d'un serveur |
+| `crates/core/src/server.rs` | Connexion SFTP, clé SSH, empreinte du serveur et pont pour restic |
 | `crates/core/src/vault.rs` | Coffre ouvert : versions, contenu, restauration, clé de récupération |
 | `crates/core/src/disks.rs`, `explorer.rs` | Disques, dossiers cloud, espace libre et contenu des dossiers |
 | `crates/core/tests/sauvegarde.rs` | Parcours complets avec le vrai restic |
@@ -35,6 +37,7 @@ flowchart LR
 | `crates/service/src/server.rs` | Écoute, limites et exécution des commandes |
 | `crates/service/src/tasks.rs` | Tâches confiées par chaque compte, file d'attente et reprises |
 | `crates/service/src/worker.rs` | Exécutant : fait une seule sauvegarde, avec les droits de la personne |
+| `crates/service/tests/serveur.rs`, `compte.rs` | Pont avec le vrai restic, puis parcours complet sur un vrai compte SSH |
 | `crates/service/examples/parcours.rs` | Essai complet avec le service installé et deux comptes |
 | `crates/service/src/platform.rs` | Ce qui change d'un système à l'autre : dossiers, droits du canal, service Windows |
 | `crates/service/src/install.rs` | Installation et retrait sur chaque système |
@@ -66,6 +69,18 @@ Un coffre restic est fait de fichiers jamais modifiés, nommés par leur emprein
 Une copie n'est mise à jour que si son `config` est celui de la source, et une copie du mois que si `copies-du-mois.backupme` est présent. Sans cette preuve, BackupMe écrirait dans le dossier vide d'un disque débranché.
 
 Les clouds sont de simples dossiers, trouvés par `disks::clouds`. L'exécutant sans session ouverte n'atteint pas un NAS relié à la session : le jeton « S4U » de Windows n'a pas d'identifiants réseau, et les volumes réseau de macOS appartiennent à la session.
+
+## Serveurs et VPS
+
+restic sait parler SFTP à travers un programme de son choix (`sftp.command`). BackupMe lui donne son propre exécutable avec l'argument `pont-sftp` : `server::bridge` ouvre la connexion SSH et relie les deux flux. Rien n'est donc à installer, et tout passe par la même vérification de l'empreinte. Les copies, l'ouverture d'un coffre et le calcul d'espace utilisent `Spot`, qui cache la différence entre un dossier et un serveur.
+
+1. La personne accepte l'empreinte du serveur, puis tape son mot de passe.
+2. BackupMe se connecte une fois avec ce mot de passe et ajoute sa clé publique à `authorized_keys`.
+3. Ensuite, la fenêtre et l'exécutant se connectent avec la clé SSH, tirée de la clé de l'ordinateur. Aucune session n'a besoin d'être ouverte.
+
+Retirer une sauvegarde ou une copie retire aussi la clé du serveur, sauf si une autre s'en sert encore. L'espace libre vient d'une extension d'OpenSSH que certains serveurs n'offrent pas. Il est alors inconnu, et la vérification d'espace est sautée. La réserve d'espace n'existe que sur un disque.
+
+`compte.rs` s'exécute seulement si `BACKUPME_COMPTE` vaut `nom:motdepasse@127.0.0.1:port`. Utilisez un compte d'essai : le test écrit dans son dossier et dans son `authorized_keys`. Les tests automatiques le font sous Linux.
 
 ## Historique
 

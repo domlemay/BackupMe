@@ -12,12 +12,6 @@
 
 Le coffre chiffré existe déjà. Les copies lisibles s'ajouteront comme deuxième choix.
 
-## Où ranger la sauvegarde
-
-En plus des disques, des NAS et des clouds, déjà offerts :
-
-- **Serveur ou VPS**, par une connexion SFTP.
-
 ## Aussi prévu
 
 - Un essai de restauration automatique chaque mois.
@@ -30,7 +24,7 @@ En plus des disques, des NAS et des clouds, déjà offerts :
 | 1. Fondations | Le service, la fenêtre et l'essai. Terminé |
 | 2. Sauvegarder et restaurer | Vos vrais fichiers, dans un coffre chiffré sur un disque local. Terminé |
 | 3. Automatique et surveillé | L'horaire, les alertes, l'espace disque et les anciennes versions. Terminé |
-| 4. Toutes les destinations | USB, NAS, cloud, copies supplémentaires et copie complète du mois. C'est la version actuelle. Il reste les serveurs |
+| 4. Toutes les destinations | USB, NAS, cloud, serveurs, copies supplémentaires et copie complète du mois. Terminé, c'est la version actuelle |
 | 5. Copies lisibles | Des copies qui s'ouvrent sans BackupMe |
 | 6. Bases de données et machines virtuelles | Des commandes avant et après la sauvegarde |
 | 7. Bêta publique | Des installateurs pour Windows, macOS et Linux |

@@ -11,7 +11,9 @@ use crate::{
     power,
     restic::{Error as ResticError, Problems, Progress, Restic, Snapshot},
     selection::{temporary_folders, valid_name_pattern, Selection},
+    server::{self, Link, Login, Server},
     settings::{Keep, Options, Preferences, WhenFull},
+    spot::{Room, Spot},
     vault::{disk_error, Vault},
 };
 use serde::{Deserialize, Serialize};
@@ -20,7 +22,10 @@ use std::{
     io,
     io::Write,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -77,6 +82,24 @@ pub enum Error {
     InvalidSchedule,
     /// Un autre travail est en cours pour cette personne.
     Busy,
+    /// Ce dossier réunit plusieurs sauvegardes.
+    SeveralVaults {
+        names: Vec<String>,
+    },
+    /// Serveur injoignable, ou connexion coupée.
+    ServerUnreachable {
+        detail: String,
+    },
+    /// La clé du serveur n'est plus celle que la personne a acceptée.
+    ServerChanged {
+        found: String,
+    },
+    /// Le serveur refuse le nom, le mot de passe ou la clé.
+    ServerRefused,
+    /// Le mot de passe convient, mais le serveur n'accepte aucune clé.
+    ServerNoKeys,
+    /// Aucun trousseau pour garder la clé qui ouvre le serveur.
+    KeychainMissing,
     /// Sauvegarde automatique remise à plus tard : batterie ou pause.
     Deferred,
     Other {
@@ -92,9 +115,26 @@ impl From<ResticError> for Error {
             ResticError::DiskFull => Error::DiskFull,
             ResticError::Cancelled => Error::Cancelled,
             ResticError::Locked => Error::Busy,
+            ResticError::Server(e) => e.into(),
             e => Error::Other {
                 detail: e.to_string(),
             },
+        }
+    }
+}
+
+impl From<server::Error> for Error {
+    fn from(e: server::Error) -> Self {
+        match e {
+            server::Error::Unreachable(detail) => Error::ServerUnreachable { detail },
+            server::Error::Changed { found } => Error::ServerChanged { found },
+            server::Error::Refused => Error::ServerRefused,
+            server::Error::Missing => Error::VaultMissing,
+            server::Error::Denied => Error::DestinationUnwritable {
+                detail: "accès refusé par le serveur".into(),
+            },
+            server::Error::Full => Error::DiskFull,
+            server::Error::Other(detail) => Error::Other { detail },
         }
     }
 }
@@ -112,6 +152,12 @@ pub struct Backup {
     pub selection: Selection,
     /// Dossier choisi, qui contient le coffre et son mode d'emploi.
     pub folder: PathBuf,
+    /// Serveur où se trouve ce dossier, sinon un disque.
+    #[serde(default)]
+    pub server: Option<Server>,
+    /// Place du serveur à la dernière sauvegarde.
+    #[serde(default)]
+    pub room: Option<Room>,
     /// Dernières exécutions, la plus récente en premier.
     #[serde(default)]
     pub runs: Vec<Run>,
@@ -141,9 +187,17 @@ impl Backup {
         self.folder.join(RESERVE_FILE)
     }
 
-    /// Place du disque de destination. `None` s'il est débranché.
+    /// Place de la destination. `None` si le disque est débranché, ou si le
+    /// serveur ne l'a jamais dite.
     pub fn space(&self) -> Option<Space> {
-        if !is_vault(&self.vault_path()) {
+        if self.server.is_some() {
+            return self.room.map(|r| Space {
+                free: r.free,
+                total: r.total,
+                reserved: 0,
+            });
+        }
+        if !is_vault_folder(&self.vault_path()) {
             return None;
         }
         Some(Space {
@@ -154,7 +208,11 @@ impl Backup {
     }
 
     pub fn vault_path(&self) -> PathBuf {
-        self.folder.join(VAULT_FOLDER)
+        match self.server {
+            None => self.folder.join(VAULT_FOLDER),
+            // `join` mettrait une barre inversée sous Windows.
+            Some(_) => format!("{}/{VAULT_FOLDER}", self.folder.display()).into(),
+        }
     }
 }
 
@@ -203,6 +261,9 @@ pub struct NewBackup {
     pub selection: Selection,
     /// Dossier où ranger la sauvegarde. Un sous-dossier à son nom y est créé.
     pub destination: PathBuf,
+    /// Serveur qui a ce dossier, déjà joint avec la clé de l'ordinateur.
+    #[serde(default)]
+    pub server: Option<Server>,
     #[serde(default)]
     pub options: Options,
 }
@@ -387,7 +448,7 @@ impl Backups {
         let (old, b) = self.change(id, |b| {
             let old = std::mem::replace(&mut b.options, options);
             if options.reserve == 0 {
-                let _ = fs::remove_file(b.reserve_path());
+                drop_reserve(b);
             }
             (old, b.clone())
         })?;
@@ -417,14 +478,56 @@ impl Backups {
             .ok_or(Error::NotFound)
     }
 
-    fn vault(&self, path: PathBuf, secret: String, local: bool) -> Vault {
-        Vault::new(
-            self.restic.clone(),
-            path,
-            secret,
-            self.dir.join("travail"),
-            local,
-        )
+    /// Dossier de la sauvegarde `id`, sur un disque ou sur un serveur.
+    pub(crate) fn spot(
+        &self,
+        id: &str,
+        server: &Option<Server>,
+        folder: &Path,
+    ) -> Result<Spot, Error> {
+        let Some(s) = server else {
+            return Ok(Spot::Disk(folder.to_owned()));
+        };
+        Self::on_server(s, &self.server_login(id)?, folder)
+    }
+
+    /// Sans clé dans le trousseau, le serveur refuserait cet ordinateur.
+    fn server_login(&self, id: &str) -> Result<Login, Error> {
+        let key = self.secrets.get(id).ok_or(Error::ServerRefused)?;
+        Ok(Login::Computer(key))
+    }
+
+    fn on_server(server: &Server, login: &Login, folder: &Path) -> Result<Spot, Error> {
+        let link = Link::open(server, login)?;
+        Ok(Spot::Server(
+            Arc::new(link),
+            folder.to_string_lossy().into_owned(),
+        ))
+    }
+
+    pub(crate) fn place(&self, b: &Backup) -> Result<Spot, Error> {
+        self.spot(&b.id, &b.server, &b.folder)
+    }
+
+    /// Coffre d'une sauvegarde de la liste.
+    fn vault_of(&self, b: &Backup, secret: String) -> Result<Vault, Error> {
+        let remote = match &b.server {
+            None => None,
+            Some(s) => Some((s.clone(), self.server_login(&b.id)?)),
+        };
+        Ok(self.vault(b.vault_path(), secret, remote, true))
+    }
+
+    fn vault(
+        &self,
+        path: PathBuf,
+        secret: String,
+        remote: Option<(Server, Login)>,
+        local: bool,
+    ) -> Vault {
+        let mut restic = self.restic.clone();
+        restic.remote = remote;
+        Vault::new(restic, path, secret, self.dir.join("travail"), local)
     }
 
     /// Sélection réelle : sans les dossiers temporaires, et jamais le coffre.
@@ -451,7 +554,29 @@ impl Backups {
         self.effective(selection, None).measure(None, cancel)
     }
 
-    pub fn destination(&self, new: &NewBackup) -> Result<Destination, Error> {
+    /// `server_password` ouvre le compte du serveur, s'il y en a un.
+    pub fn destination(
+        &self,
+        new: &NewBackup,
+        server_password: &str,
+    ) -> Result<Destination, Error> {
+        if let Some(s) = &new.server {
+            let login = Login::Password(server_password.to_owned());
+            let parent = Self::on_server(s, &login, &new.destination)?;
+            let Spot::Server(link, path) = &parent else {
+                return Err(Error::NotFound);
+            };
+            let path = link.resolve(path)?;
+            let room = link.room_above(&path);
+            let folder = Spot::Server(Arc::clone(link), path).join(&folder_name(&new.name)?);
+            return Ok(Destination {
+                free: room.map(|r| r.free),
+                total: room.map(|r| r.total),
+                same_disk: false,
+                in_use: !folder.children()?.is_empty(),
+                folder: folder.path(),
+            });
+        }
         let folder = disks::resolve(&new.destination).join(folder_name(&new.name)?);
         let disks = disks::list();
         let disk = disks::containing(&disks, &folder);
@@ -484,6 +609,7 @@ impl Backups {
         new: NewBackup,
         password: &str,
         recovery_key: &str,
+        server_password: &str,
     ) -> Result<Backup, Error> {
         let name = new.name.trim().to_owned();
         check_selection(&new.selection)?;
@@ -496,7 +622,7 @@ impl Backups {
         if self.list()?.iter().any(|b| same_name(&b.name, &name)) {
             return Err(Error::NameTaken);
         }
-        let place = self.destination(&new)?;
+        let place = self.destination(&new, server_password)?;
         if place.in_use {
             return Err(Error::DestinationInUse);
         }
@@ -505,6 +631,11 @@ impl Backups {
             name,
             selection: new.selection,
             folder: place.folder,
+            server: new.server,
+            room: place
+                .free
+                .zip(place.total)
+                .map(|(free, total)| Room { free, total }),
             runs: Vec::new(),
             options: new.options,
             checked: None,
@@ -512,14 +643,23 @@ impl Backups {
             damaged: false,
             copies: Vec::new(),
         };
-        let unwritable = |e: io::Error| Error::DestinationUnwritable {
-            detail: e.to_string(),
-        };
         let entry = Entry::new(Action::Create, journal::now()).of(&backup.id, &backup.name);
         self.noted(entry, |_| {
-            fs::create_dir_all(&backup.folder).map_err(unwritable)?;
-            let made = self
-                .fill_vault(&backup, password, recovery_key)
+            if let Some(s) = &backup.server {
+                self.introduce(&backup.id, s, server_password)?;
+            }
+            let spot = match self.place(&backup) {
+                Ok(s) => s,
+                Err(e) => {
+                    self.part_from(&backup.id, &backup.server);
+                    self.secrets.delete(&backup.id);
+                    return Err(e);
+                }
+            };
+            let made = spot
+                .create_folder()
+                .map_err(unwritable)
+                .and_then(|()| self.fill_vault(&backup, &spot, password, recovery_key))
                 .and_then(|()| {
                     let _guard = self.lock()?;
                     let mut s = self.read()?;
@@ -528,7 +668,8 @@ impl Backups {
                 });
             if made.is_err() {
                 // Ce dossier était vide : tout son contenu vient d'être créé ici.
-                let _ = fs::remove_dir_all(&backup.folder);
+                let _ = spot.remove_folder();
+                self.part_from(&backup.id, &backup.server);
                 self.secrets.delete(&backup.id);
             }
             made
@@ -536,21 +677,109 @@ impl Backups {
         Ok(backup)
     }
 
-    fn fill_vault(&self, b: &Backup, password: &str, recovery_key: &str) -> Result<(), Error> {
-        let vault = self.vault(b.vault_path(), password.to_owned(), true);
+    /// Fait connaître la clé de cet ordinateur au serveur, avec le mot de passe
+    /// du compte. Celui-ci n'est gardé nulle part.
+    pub(crate) fn introduce(
+        &self,
+        id: &str,
+        server: &Server,
+        server_password: &str,
+    ) -> Result<(), Error> {
+        let known = self.secrets.get(id);
+        let new = known.is_none();
+        let key = known.map_or_else(new_computer_key, Ok)?;
+        let link = Link::open(server, &Login::Password(server_password.to_owned()))?;
+        if new {
+            // Sans trousseau, cet ordinateur ne pourrait plus joindre le serveur.
+            self.secrets
+                .set(id, &key)
+                .map_err(|_| Error::KeychainMissing)?;
+        }
+        let result = link
+            .authorize(&key)
+            .map_err(Error::from)
+            // Certains serveurs acceptent un mot de passe, mais aucune clé.
+            .and_then(
+                |()| match Link::open(server, &Login::Computer(key.clone())) {
+                    Err(server::Error::Refused) => Err(Error::ServerNoKeys),
+                    other => other.map(drop).map_err(Error::from),
+                },
+            );
+        if result.is_err() && new {
+            let _ = link.revoke(&key);
+            self.secrets.delete(id);
+        }
+        result
+    }
+
+    /// Retire la clé de cet ordinateur du serveur, s'il répond.
+    pub(crate) fn part_from(&self, id: &str, server: &Option<Server>) {
+        if let (Some(s), Some(key)) = (server, self.secrets.get(id)) {
+            if let Ok(link) = Link::open(s, &Login::Computer(key.clone())) {
+                let _ = link.revoke(&key);
+            }
+        }
+    }
+
+    /// Rétablit l'accès à un serveur qui a changé de clé ou d'adresse, ou qui
+    /// refuse cet ordinateur. `copy` désigne un endroit de copie, sinon le coffre.
+    pub fn reconnect(
+        &self,
+        id: &str,
+        copy: Option<&str>,
+        server: Server,
+        server_password: &str,
+    ) -> Result<(), Error> {
+        let b = self.get(id)?;
+        let folder = match copy {
+            None => Some(&b.folder),
+            Some(c) => b.copies.iter().find(|x| x.id == c).map(|c| &c.folder),
+        };
+        let folder = folder.ok_or(Error::NotFound)?;
+        let login = Login::Password(server_password.to_owned());
+        // Avant de changer quoi que ce soit : c'est bien là que sont les données.
+        if !Self::on_server(&server, &login, folder)?.exists()? {
+            return Err(Error::VaultMissing);
+        }
+        self.introduce(id, &server, server_password)?;
+        self.change(id, |b| match copy {
+            None => b.server = Some(server),
+            Some(id) => {
+                if let Some(c) = b.copies.iter_mut().find(|c| c.id == id) {
+                    c.server = Some(server);
+                    c.error = None;
+                }
+            }
+        })
+    }
+
+    fn fill_vault(
+        &self,
+        b: &Backup,
+        spot: &Spot,
+        password: &str,
+        recovery_key: &str,
+    ) -> Result<(), Error> {
+        let vault = self.vault_of(b, password.to_owned())?;
         vault.init()?;
         vault.add_key(recovery_key, "recuperation")?;
-        fs::write(b.folder.join("LISEZ-MOI.txt"), README)?;
+        spot.join("LISEZ-MOI.txt").write(README.as_bytes())?;
         self.remember(b, &vault)
     }
 
     /// Donne au coffre une clé gardée par le trousseau. Sans trousseau, le mot
     /// de passe sera demandé à chaque lancement.
     fn remember(&self, b: &Backup, vault: &Vault) -> Result<(), Error> {
-        let key = random_hex(32)?;
+        // La clé que les serveurs connaissent déjà reste la même.
+        let servers = b.server.is_some() || b.copies.iter().any(|c| c.server.is_some());
+        let known = self.secrets.get(&b.id).filter(|_| servers);
+        let kept = known.is_some();
+        let key = known.map_or_else(new_computer_key, Ok)?;
         if self.secrets.set(&b.id, &key).is_ok() {
             if let Err(e) = vault.add_key(&key, "ordinateur") {
-                self.secrets.delete(&b.id);
+                if !kept {
+                    self.secrets.delete(&b.id);
+                }
                 return Err(e.into());
             }
         }
@@ -572,7 +801,13 @@ impl Backups {
     pub fn forget(&self, id: &str, password: &str) -> Result<(), Error> {
         match self.unlock(id, password) {
             // Un coffre perdu ne peut plus vérifier de mot de passe.
-            Ok(_) | Err(Error::VaultMissing) => {}
+            Ok(_)
+            | Err(
+                Error::VaultMissing
+                | Error::ServerUnreachable { .. }
+                | Error::ServerChanged { .. }
+                | Error::ServerRefused,
+            ) => {}
             Err(e) => return Err(e),
         }
         let _guard = self.lock()?;
@@ -580,6 +815,12 @@ impl Backups {
         let gone = s.backups.iter().position(|b| b.id == id);
         let gone = gone.map(|i| s.backups.remove(i));
         self.write(&s)?;
+        if let Some(b) = &gone {
+            self.part_from(id, &b.server);
+            for c in &b.copies {
+                self.part_from(id, &c.server);
+            }
+        }
         self.secrets.delete(id);
         self.note(Action::Remove, gone.as_ref());
         Ok(())
@@ -589,7 +830,7 @@ impl Backups {
     pub fn known_vault(&self, id: &str) -> Result<Vault, Error> {
         let b = self.get(id)?;
         let secret = self.secrets.get(id).ok_or(Error::KeyMissing)?;
-        Ok(self.vault(b.vault_path(), secret, true))
+        self.vault_of(&b, secret)
     }
 
     /// Dossier des réglages de cette personne.
@@ -601,10 +842,7 @@ impl Backups {
     /// coffre, ouvert ici avec le mot de passe.
     pub fn renew_key(&self, id: &str, vault: &Vault) -> Result<(), Error> {
         match self.known_vault(id).and_then(|v| Ok(v.versions()?)) {
-            Err(Error::KeyMissing | Error::WrongPassword) => {
-                self.secrets.delete(id);
-                self.remember(&self.get(id)?, vault)
-            }
+            Err(Error::KeyMissing | Error::WrongPassword) => self.remember(&self.get(id)?, vault),
             other => other.map(|_| ()),
         }
     }
@@ -617,29 +855,59 @@ impl Backups {
     /// Coffre ouvert avec le mot de passe ou la clé de récupération.
     pub fn unlock(&self, id: &str, typed: &str) -> Result<Vault, Error> {
         let b = self.get(id)?;
-        self.open(b.vault_path(), typed, true)
-    }
-
-    /// Ouvre un coffre qui n'est pas dans la liste, par exemple celui d'un
-    /// ordinateur perdu.
-    pub fn open_folder(&self, folder: &Path, typed: &str) -> Result<Vault, Error> {
-        let inner = folder.join(VAULT_FOLDER);
-        let path = if is_vault(&inner) {
-            inner
-        } else {
-            folder.to_owned()
-        };
-        self.open(path, typed, false)
-    }
-
-    fn open(&self, path: PathBuf, typed: &str, local: bool) -> Result<Vault, Error> {
-        if !is_vault(&path) {
+        if b.server.is_none() && !is_vault_folder(&b.vault_path()) {
             return Err(Error::VaultMissing);
         }
         if typed.is_empty() || typed.contains('\0') {
             return Err(Error::WrongPassword);
         }
-        Ok(self.vault(path, String::new(), local).unlock(typed)?)
+        Ok(self.vault_of(&b, String::new())?.unlock(typed)?)
+    }
+
+    /// Ouvre un coffre qui n'est pas dans la liste, par exemple celui d'un
+    /// ordinateur perdu. `server` vient avec le mot de passe de son compte.
+    pub fn open_folder(
+        &self,
+        folder: &Path,
+        server: Option<(Server, String)>,
+        typed: &str,
+    ) -> Result<Vault, Error> {
+        let remote = server.map(|(s, p)| (s, Login::Password(p)));
+        let at = match &remote {
+            None => Spot::Disk(folder.to_owned()),
+            Some((s, login)) => {
+                let Spot::Server(link, path) = Self::on_server(s, login, folder)? else {
+                    return Err(Error::NotFound);
+                };
+                let path = link.resolve(&path)?;
+                Spot::Server(link, path)
+            }
+        };
+        let path = if is_vault(&at)? {
+            at.join(VAULT_FOLDER).path()
+        } else if holds_vault(&at)? {
+            at.path()
+        } else {
+            // Un dossier au-dessus : souvent celui qui réunit les sauvegardes.
+            let mut inside = Vec::new();
+            for c in at.children()?.into_iter().filter(|c| c.folder) {
+                if is_vault(&at.join(&c.name))? {
+                    inside.push(c.name);
+                }
+            }
+            inside.sort();
+            match &inside[..] {
+                [] => return Err(Error::VaultMissing),
+                [one] => at.join(one).join(VAULT_FOLDER).path(),
+                _ => return Err(Error::SeveralVaults { names: inside }),
+            }
+        };
+        if typed.is_empty() || typed.contains('\0') {
+            return Err(Error::WrongPassword);
+        }
+        Ok(self
+            .vault(path, String::new(), remote, false)
+            .unlock(typed)?)
     }
 
     /// Lance une sauvegarde et note son résultat, réussi ou non.
@@ -684,7 +952,7 @@ impl Backups {
             scheduled: launch.scheduled,
         };
         let vault = match result {
-            Ok((r, vault)) => {
+            Ok((r, vault, spot)) => {
                 run.outcome = if r.problems.count == 0 {
                     Outcome::Success
                 } else {
@@ -692,7 +960,7 @@ impl Backups {
                 };
                 (run.files, run.bytes, run.added) = (r.files, r.bytes, r.added);
                 run.problems = r.problems;
-                Some(vault)
+                Some((vault, spot))
             }
             Err(Error::Cancelled) => {
                 run.outcome = Outcome::Cancelled;
@@ -707,12 +975,16 @@ impl Backups {
         describe(&mut going.entry, &run);
         going.finish();
         self.record(id, &run)?;
-        if let Some(vault) = vault {
+        if let Some((vault, spot)) = vault {
             if let Err(e) = self.upkeep(&b, &vault, &run, cancel) {
                 if e != Error::Cancelled {
                     run.upkeep = Some(e);
                     self.record(id, &run)?;
                 }
+            }
+            if b.server.is_some() {
+                let room = spot.room();
+                self.change(id, |b| b.room = room)?;
             }
             // Après le ménage, pour ne pas copier ce qui vient d'être effacé.
             if let Err(e) = self.update_copies(id, cancel) {
@@ -758,14 +1030,17 @@ impl Backups {
         launch: Launch,
         cancel: &AtomicBool,
         on_progress: &mut dyn FnMut(Progress),
-    ) -> Result<(crate::restic::BackupReport, Vault), Error> {
-        if !is_vault(&b.vault_path()) {
+    ) -> Result<(crate::restic::BackupReport, Vault, Spot), Error> {
+        let spot = self.place(b)?;
+        if !is_vault(&spot)? {
             return Err(Error::VaultMissing);
         }
         let mut vault = match launch.password {
             Some(p) => {
                 let v = self.unlock(&b.id, p)?;
-                if self.secrets.get(&b.id).is_none() {
+                if b.server.is_some() {
+                    self.renew_key(&b.id, &v)?;
+                } else if self.secrets.get(&b.id).is_none() {
                     self.remember(b, &v)?;
                 }
                 v
@@ -773,7 +1048,7 @@ impl Backups {
             None => self.known_vault(&b.id)?,
         };
         vault.tune(prefs.speed, prefs.limit, launch.open_files);
-        let selection = self.effective(&b.selection, Some(&b.folder));
+        let selection = self.effective(&b.selection, b.server.is_none().then_some(&b.folder));
         let mut plan = selection.plan().map_err(|p| Error::Other {
             detail: p.display().to_string(),
         })?;
@@ -789,35 +1064,39 @@ impl Backups {
             return Err(Error::SourcesMissing);
         }
         // La place réservée sert justement à cette sauvegarde.
-        let _ = fs::remove_file(b.reserve_path());
-        let required = needed(b, &selection, cancel)?;
-        self.ensure_room(b, &vault, required, cancel)?;
+        drop_reserve(b);
+        let required = needed(b, &spot, &selection, cancel)?;
+        self.ensure_room(b, &spot, &vault, required, cancel)?;
         let mut attempt = || {
-            watching(&b.folder, cancel, |flag| {
-                Ok(vault.backup(&plan, flag, on_progress)?)
-            })
+            let mut work = |flag: &AtomicBool| Ok(vault.backup(&plan, flag, on_progress)?);
+            match &spot {
+                Spot::Disk(p) => watching(p, cancel, work),
+                Spot::Server(..) => work(cancel),
+            }
         };
         let mut report = match attempt() {
             Err(Error::DiskFull) if b.options.when_full == WhenFull::MakeRoom => {
-                self.ensure_room(b, &vault, required.max(floor(&b.folder)), cancel)?;
+                let least = spot.room().map_or(0, |r| margin(r.total));
+                self.ensure_room(b, &spot, &vault, required.max(least), cancel)?;
                 attempt()?
             }
             other => other?,
         };
         report.problems.merge(missing);
-        Ok((report, vault))
+        Ok((report, vault, spot))
     }
 
     /// Vérifie la place, et efface de vieilles versions si l'utilisateur l'a permis.
     fn ensure_room(
         &self,
         b: &Backup,
+        spot: &Spot,
         vault: &Vault,
         required: u64,
         cancel: &AtomicBool,
     ) -> Result<(), Error> {
         let mut removed = 0;
-        let result = self.free_room(b, vault, required, cancel, &mut removed);
+        let result = self.free_room(b, spot, vault, required, cancel, &mut removed);
         if removed > 0 {
             let mut e = Entry::new(Action::Clean, journal::now()).of(&b.id, &b.name);
             (e.removed, e.state) = (removed, State::Success);
@@ -829,6 +1108,7 @@ impl Backups {
     fn free_room(
         &self,
         b: &Backup,
+        spot: &Spot,
         vault: &Vault,
         required: u64,
         cancel: &AtomicBool,
@@ -836,10 +1116,10 @@ impl Backups {
     ) -> Result<(), Error> {
         loop {
             // Une place inconnue ne bloque pas : la surveillance continue pendant la copie.
-            let Ok(free) = fs4::available_space(&b.folder) else {
+            let Some(Room { free, total }) = spot.room() else {
                 return Ok(());
             };
-            let required = required.saturating_add(floor(&b.folder));
+            let required = required.saturating_add(margin(total));
             if required <= free {
                 return Ok(());
             }
@@ -927,8 +1207,8 @@ impl Backups {
         let mut going = self.journal().start(entry);
         let result = vault.check_part(part, CHECK_PARTS, cancel);
         // Un disque débranché pendant le contrôle n'est pas un coffre abîmé.
-        let damaged =
-            matches!(result, Err(ResticError::Failed { .. })) && is_vault(&b.vault_path());
+        let there = || self.place(b).and_then(|s| is_vault(&s)) == Ok(true);
+        let damaged = matches!(result, Err(ResticError::Failed { .. })) && there();
         let result = result.map_err(Error::from);
         going.entry.conclude(&result);
         going.finish();
@@ -966,18 +1246,42 @@ fn own_versions(vault: &Vault) -> Result<Vec<Snapshot>, Error> {
 }
 
 /// Place à toujours laisser libre : 1 % du disque, 500 Mo au plus.
-pub(crate) fn floor(folder: &Path) -> u64 {
-    fs4::total_space(folder).map_or(0, |t| (t / 100).min(500_000_000))
+pub(crate) fn margin(total: u64) -> u64 {
+    (total / 100).min(500_000_000)
+}
+
+fn floor(folder: &Path) -> u64 {
+    fs4::total_space(folder).map_or(0, margin)
+}
+
+fn drop_reserve(b: &Backup) {
+    if b.server.is_none() {
+        let _ = fs::remove_file(b.reserve_path());
+    }
+}
+
+pub(crate) fn unwritable(e: Error) -> Error {
+    match e {
+        Error::Other { detail } => Error::DestinationUnwritable { detail },
+        e => e,
+    }
+}
+
+fn new_computer_key() -> Result<String, Error> {
+    random_hex(32)
 }
 
 /// Remet de côté la place demandée, sans remplir le disque. `Space::reserved`
 /// montre ce qui a vraiment pu être réservé.
 fn fill_reserve(b: &Backup) {
+    if b.server.is_some() {
+        return;
+    }
     let Ok(free) = fs4::available_space(&b.folder) else {
         return;
     };
     let size = b.options.reserve.min(free.saturating_sub(floor(&b.folder)));
-    if size == 0 || !is_vault(&b.vault_path()) {
+    if size == 0 || !is_vault_folder(&b.vault_path()) {
         return;
     }
     let path = b.reserve_path();
@@ -1027,7 +1331,12 @@ fn watching<T>(
 }
 
 /// Place requise au plus, avant compression.
-fn needed(b: &Backup, selection: &Selection, cancel: &AtomicBool) -> Result<u64, Error> {
+fn needed(
+    b: &Backup,
+    spot: &Spot,
+    selection: &Selection,
+    cancel: &AtomicBool,
+) -> Result<u64, Error> {
     let last = b
         .last_success()
         .and_then(|r| r.started.parse::<jiff::Timestamp>().ok());
@@ -1037,8 +1346,14 @@ fn needed(b: &Backup, selection: &Selection, cancel: &AtomicBool) -> Result<u64,
         size.newer_bytes
     } else {
         // Une première copie interrompue reprend ce qui est déjà rangé.
-        size.bytes
-            .saturating_sub(folder_size(&b.vault_path(), cancel))
+        let there = match spot {
+            Spot::Disk(_) => folder_size(&b.vault_path(), cancel),
+            Spot::Server(..) => {
+                let data = spot.join(VAULT_FOLDER).join("data");
+                data.files()?.values().sum()
+            }
+        };
+        size.bytes.saturating_sub(there)
     })
 }
 
@@ -1068,7 +1383,16 @@ fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
-pub(crate) fn is_vault(path: &Path) -> bool {
+fn holds_vault(at: &Spot) -> Result<bool, Error> {
+    Ok(at.join("config").exists()? && at.join("keys").exists()?)
+}
+
+/// Le dossier d'une sauvegarde contient bien un coffre.
+pub(crate) fn is_vault(folder: &Spot) -> Result<bool, Error> {
+    holds_vault(&folder.join(VAULT_FOLDER))
+}
+
+fn is_vault_folder(path: &Path) -> bool {
     path.join("config").is_file() && path.join("keys").is_dir()
 }
 

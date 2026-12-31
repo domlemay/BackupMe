@@ -1,15 +1,16 @@
 <script lang="ts">
-  import { api, failure, type Cloud, type Copy, type Disk, type Row } from "../api";
+  import { api, failure, type Account, type Cloud, type Copy, type Disk, type Row } from "../api";
   import { errorText, soon, t } from "../i18n";
   import { during, job } from "../job.svelte";
   import { refresh } from "../overview.svelte";
   import { join } from "../rules";
-  import { mountOf } from "../places";
+  import { mountOf, placeName } from "../places";
   import { working } from "../runs.svelte";
   import Choice from "./Choice.svelte";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
   import PlacePicker from "./PlacePicker.svelte";
+  import Reconnect from "./Reconnect.svelte";
   import Working from "./Working.svelte";
 
   let { row }: { row: Row } = $props();
@@ -20,6 +21,9 @@
   let disks = $state.raw<Disk[]>([]);
   let clouds = $state.raw<Cloud[]>([]);
   let folder = $state("");
+  let remote = $state(false);
+  let account = $state.raw<Account | null>(null);
+  let reconnecting = $state.raw<Copy | null>(null);
   let monthly = $state(false);
   let keep = $state(6);
   let verify = $state(true);
@@ -33,19 +37,21 @@
 
   /** Un disque qui brise emporte la sauvegarde et la copie. Un cloud l'envoie ailleurs. */
   const sameDisk = $derived.by(() => {
-    if (!folder || clouds.some((x) => folder.startsWith(x.path))) return false;
+    if (!folder || remote || row.server || clouds.some((x) => folder.startsWith(x.path))) return false;
     const mount = mountOf(folder, disks);
     return mount !== undefined && mount === mountOf(row.folder, disks);
   });
 
   async function open(kind: "add" | "quick"): Promise<void> {
     error = done = "";
+    remote = false;
+    account = null;
     try {
       const p = await api.places();
       disks = p.disks;
       clouds = kind === "add" ? p.clouds : [];
       // Un autre disque que celui de la sauvegarde, sinon la copie ne sert à rien.
-      const other = p.disks.filter((d) => d.mount !== "/" && !row.folder.startsWith(d.mount));
+      const other = p.disks.filter((d) => d.mount !== "/" && (row.server || !row.folder.startsWith(d.mount)));
       const best = other.find((d) => d.removable) ?? other[0];
       folder = best ? join(best.mount, "BackupMe") : "";
       form = kind;
@@ -58,11 +64,12 @@
     busy = true;
     error = "";
     try {
-      await api.addCopy(row.id, folder, monthly ? { every: "month", keep } : { every: "backup" });
+      await api.addCopy(row.id, folder, account, monthly ? { every: "month", keep } : { every: "backup" });
       form = null;
       await refresh();
     } catch (e) {
       error = errorText(failure(e));
+      account = null;
     }
     busy = false;
   }
@@ -98,14 +105,17 @@
         <li class="line">
           <div class="grow">
             <strong>{x.when.every === "month" ? c.monthly(x.when.keep) : c.each}</strong>
-            <span class="path">{x.folder}</span>
+            <span class="path">{placeName(x)}</span>
             {#if x.error}<span class="bad">{errorText(x.error)}</span>{/if}
             <span>{x.done ? c.last(soon(x.done)) : c.waiting}</span>
           </div>
+          {#if x.server}
+            <button type="button" class="link" onclick={() => (reconnecting = x)}>{t.server.reconnect}</button>
+          {/if}
           <button
             type="button"
             class="link"
-            aria-label="{t.ui.remove} : {x.folder}"
+            aria-label="{t.ui.remove} : {placeName(x)}"
             onclick={() => (removing = x)}>{t.ui.remove}</button
           >
         </li>
@@ -125,7 +135,7 @@
   {:else if form}
     <div class="panel">
       <h2>{form === "add" ? c.addTitle : c.quickTitle}</h2>
-      <PlacePicker bind:folder {disks} {clouds} />
+      <PlacePicker bind:folder bind:remote bind:account servers={form === "add"} {disks} {clouds} />
       {#if sameDisk}<p class="notice"><Icon name="warn" />{c.sameDisk}</p>{/if}
       {#if form === "add"}
         <fieldset>
@@ -146,7 +156,7 @@
       {/if}
       <div class="actions start">
         {#if form === "add"}
-          <button type="button" class="primary" disabled={busy || !folder || (monthly && !(keep >= 1 && keep <= 24))} onclick={() => void add()}>{c.addConfirm}</button>
+          <button type="button" class="primary" disabled={busy || (remote ? !account : !folder) || (monthly && !(keep >= 1 && keep <= 24))} onclick={() => void add()}>{busy && remote ? t.server.connecting : c.addConfirm}</button>
         {:else}
           <button type="button" class="primary" disabled={!folder || job.id !== null || !!working(row)} onclick={() => void quick()}>{c.quickConfirm}</button>
         {/if}
@@ -166,10 +176,19 @@
 {#if removing}
   {const x = $derived(removing)}
   <Dialog title={c.removeTitle} onclose={() => (removing = null)}>
-    <p>{c.removeHelp(x.folder)}</p>
+    <p>{c.removeHelp(placeName(x))}</p>
     <div class="actions">
       <button type="button" class="secondary" onclick={() => (removing = null)}>{t.ui.cancel}</button>
       <button type="button" class="danger" onclick={() => void remove(x)}>{t.ui.remove}</button>
     </div>
   </Dialog>
+{/if}
+{#if reconnecting?.server}
+  <Reconnect
+    id={row.id}
+    copy={reconnecting.id}
+    server={reconnecting.server}
+    folder={reconnecting.folder}
+    onclose={() => (reconnecting = null)}
+  />
 {/if}

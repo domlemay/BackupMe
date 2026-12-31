@@ -1,6 +1,9 @@
 //! Pilote le programme externe restic.
 
-use crate::selection::Plan;
+use crate::{
+    selection::Plan,
+    server::{self, Login, Server},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsStr,
@@ -27,6 +30,8 @@ pub enum Error {
     Cancelled,
     /// Un autre travail utilise le dépôt.
     Locked,
+    /// Le serveur qui garde le dépôt a posé problème.
+    Server(server::Error),
     /// restic a échoué, avec son message.
     Failed {
         code: Option<i32>,
@@ -44,6 +49,7 @@ impl fmt::Display for Error {
             Error::DiskFull => write!(f, "disque plein"),
             Error::Cancelled => write!(f, "opération annulée"),
             Error::Locked => write!(f, "dépôt déjà utilisé"),
+            Error::Server(e) => write!(f, "serveur : {e:?}"),
             Error::Failed { code, message } => {
                 write!(f, "restic a échoué (code {code:?}) : {message}")
             }
@@ -184,6 +190,10 @@ pub struct Restic {
     /// Lire les fichiers ouverts par un cliché du disque. Windows seulement,
     /// avec les droits d'administrateur.
     pub open_files: bool,
+    /// Serveur qui garde le dépôt, et comment y entrer.
+    pub remote: Option<(Server, Login)>,
+    /// Programme lancé par restic pour joindre ce serveur : celui-ci même.
+    pub bridge: PathBuf,
 }
 
 impl Restic {
@@ -193,6 +203,8 @@ impl Restic {
             speed: Speed::Quiet,
             limit: 0,
             open_files: false,
+            remote: None,
+            bridge: std::env::current_exe().unwrap_or_default(),
         }
     }
 
@@ -302,10 +314,22 @@ impl Repository<'_> {
         S: AsRef<OsStr>,
     {
         // Par l'environnement, et non en argument, que tous les comptes peuvent lire.
-        c.env("RESTIC_PASSWORD", self.password)
-            .arg("--repo")
-            .arg(self.path)
-            .arg("--cache-dir")
+        c.env("RESTIC_PASSWORD", self.password).arg("--repo");
+        match &self.restic.remote {
+            None => c.arg(self.path),
+            Some((server, login)) => {
+                let bridge = self.restic.bridge.display();
+                c.arg(format!("sftp:serveur:{}", self.path.display()))
+                    .env(server::BRIDGE_ENV, server::route(server, login))
+                    .arg("-o")
+                    // restic lit cette option comme une ligne de CSV.
+                    .arg(format!(
+                        "\"sftp.command=\"\"{bridge}\"\" {}\"",
+                        server::BRIDGE_ARG
+                    ))
+            }
+        };
+        c.arg("--cache-dir")
             .arg(self.cache)
             .arg("--json")
             .args(args);
@@ -709,6 +733,11 @@ fn succeed(out: Output) -> Result<Output, Error> {
 
 fn check_status(status: ExitStatus, stderr: &str) -> Result<(), Error> {
     let lower = stderr.to_lowercase();
+    if !status.success() {
+        if let Some(e) = server::read_failure(stderr) {
+            return Err(Error::Server(e));
+        }
+    }
     match status.code() {
         Some(0) => Ok(()),
         Some(10) => Err(Error::RepositoryMissing),
