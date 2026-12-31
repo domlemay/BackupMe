@@ -28,10 +28,14 @@ pub enum Action {
     /// Vieilles versions effacées selon les réglages.
     Clean,
     Check,
+    /// Mise à jour d'une copie, après une sauvegarde.
+    Copy,
+    QuickCopy,
     Restore,
     DeleteVersion,
     EditFiles,
     EditOptions,
+    EditCopies,
     Pause,
     Resume,
     Remove,

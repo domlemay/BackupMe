@@ -4,6 +4,7 @@ pub mod access;
 pub mod alerts;
 pub mod backups;
 pub mod client;
+pub mod copies;
 pub mod disks;
 pub mod endpoint;
 pub mod explorer;

@@ -3,6 +3,7 @@
 
 use backupme_core::{
     backups::{Backup, Backups, Error, Launch, NewBackup, Outcome, Secrets},
+    copies::When,
     journal::{Action, Entry, State},
     restic::{default_binary, Restic},
     selection::Selection,
@@ -575,4 +576,74 @@ fn scheduled_runs_wait_retry_and_report_damage() {
     fs::write(&file, json.to_string()).unwrap();
     auto().unwrap();
     assert!(l.app.get(&b.id).unwrap().damaged);
+}
+
+#[test]
+#[ignore = "demande le programme restic"]
+fn copies_open_alone_and_never_replace_something_else() {
+    let l = Lab::new();
+    l.write("moi/a.txt", b"un");
+    let b = l.create(&[("moi", true)]);
+    for d in ["autre", "archives", "usb"] {
+        fs::create_dir_all(l.at(d)).unwrap();
+    }
+    let month = When::Month { keep: 2 };
+    l.app.add_copy(&b.id, &l.at("autre"), When::Backup).unwrap();
+    l.app.add_copy(&b.id, &l.at("archives"), month).unwrap();
+    let twice = l.app.add_copy(&b.id, &l.at("autre"), When::Backup);
+    assert_eq!(twice, Err(Error::DestinationInUse));
+    assert!(l.app.add_copy(&b.id, &l.at("absent"), month).is_err());
+
+    // Deux vieux mois : le plus ancien laisse sa place.
+    let months = l.at("archives/Projets clients, copies du mois");
+    l.run(&b);
+    let names = || -> Vec<String> {
+        let mut v: Vec<_> = fs::read_dir(&months)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.starts_with("20"))
+            .collect();
+        v.sort();
+        v
+    };
+    let current = names().remove(0);
+    fs::rename(months.join(&current), months.join("2020-01")).unwrap();
+    l.write("moi/a.txt", b"deux");
+    l.run(&b);
+    fs::rename(months.join(&current), months.join("2020-02")).unwrap();
+    l.run(&b);
+    assert_eq!(names(), ["2020-02".to_owned(), current]);
+
+    // Le disque principal est perdu : chaque copie s'ouvre et rend la version.
+    let quick = |to: &str| {
+        l.app
+            .quick_copy(&b.id, &l.at(to), true, &GO, &mut |_, _| {})
+    };
+    quick("usb").unwrap();
+    quick("usb").unwrap();
+    l.write("usb2/Projets clients/photo.jpg", b"x");
+    assert_eq!(quick("usb2"), Err(Error::DestinationInUse));
+    assert!(quick("absent").is_err());
+    assert!(!l.at("absent").exists());
+    let expect = [("autre/Projets clients", 3), ("usb/Projets clients", 3)];
+    for (folder, count) in expect {
+        for key in [PASSWORD, &l.recovery] {
+            let v = l.app.open_folder(&l.at(folder), key).unwrap();
+            assert_eq!(v.versions().unwrap().len(), count);
+            v.check().unwrap();
+        }
+    }
+
+    // Copie débranchée : la sauvegarde réussit, mais le dit. Rien n'est recréé.
+    fs::rename(l.at("autre"), l.at("range")).unwrap();
+    assert_eq!(l.run(&b).outcome, Outcome::Success);
+    assert!(!l.at("autre").exists());
+    let c = &l.app.get(&b.id).unwrap().copies[0];
+    assert_eq!(c.error, Some(Error::VaultMissing));
+    fs::rename(l.at("range"), l.at("autre")).unwrap();
+    l.run(&b);
+    let c = l.app.get(&b.id).unwrap().copies.remove(0);
+    assert_eq!(c.error, None);
+    l.app.remove_copy(&b.id, &c.id).unwrap();
+    assert!(c.folder.join("coffre/config").is_file());
 }

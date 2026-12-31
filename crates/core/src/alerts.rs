@@ -7,6 +7,7 @@ use crate::{
 };
 use jiff::Timestamp;
 use serde::Serialize;
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -18,6 +19,11 @@ pub enum Alert {
     /// Rien n'a réussi depuis plusieurs jours, malgré l'horaire.
     Late {
         days: i64,
+    },
+    /// Une copie ailleurs n'est pas à jour.
+    CopyFailed {
+        folder: PathBuf,
+        error: Error,
     },
     /// Le contrôle du coffre a trouvé des données abîmées.
     Damaged,
@@ -45,6 +51,14 @@ pub fn alerts(b: &Backup, p: &Preferences, space: Option<Space>, now: Timestamp)
         found.push(Alert::Failed {
             error: r.error.clone(),
         });
+    }
+    for c in &b.copies {
+        if let Some(error) = &c.error {
+            found.push(Alert::CopyFailed {
+                folder: c.folder.clone(),
+                error: error.clone(),
+            });
+        }
     }
     if b.options.schedule != Schedule::Manual && !b.options.paused {
         // Sans réussite connue, on compte depuis le plus ancien essai.
@@ -105,6 +119,7 @@ mod tests {
             checked: None,
             check_part: 0,
             damaged: false,
+            copies: Vec::new(),
         }
     }
 

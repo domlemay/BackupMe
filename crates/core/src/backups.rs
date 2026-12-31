@@ -124,6 +124,9 @@ pub struct Backup {
     /// Le dernier contrôle a trouvé des données abîmées.
     #[serde(default)]
     pub damaged: bool,
+    /// Autres endroits où la sauvegarde est copiée.
+    #[serde(default)]
+    pub copies: Vec<crate::copies::Copy>,
 }
 
 impl Backup {
@@ -263,7 +266,7 @@ impl Backups {
     }
 
     /// Une seule sauvegarde à la fois, même entre la fenêtre et le service.
-    fn lock_job(&self) -> Result<File, Error> {
+    pub(crate) fn lock_job(&self) -> Result<File, Error> {
         let f = self.lock_file("travail.verrou")?;
         match f.try_lock() {
             Ok(()) => Ok(f),
@@ -297,7 +300,7 @@ impl Backups {
         Ok(())
     }
 
-    fn change<T>(&self, id: &str, f: impl FnOnce(&mut Backup) -> T) -> Result<T, Error> {
+    pub(crate) fn change<T>(&self, id: &str, f: impl FnOnce(&mut Backup) -> T) -> Result<T, Error> {
         let _guard = self.lock()?;
         let mut s = self.read()?;
         let b = s
@@ -341,7 +344,7 @@ impl Backups {
     }
 
     /// Note une action réussie et instantanée.
-    fn note(&self, action: Action, backup: Option<&Backup>) {
+    pub(crate) fn note(&self, action: Action, backup: Option<&Backup>) {
         let mut e = Entry::new(action, journal::now());
         if let Some(b) = backup {
             e = e.of(&b.id, &b.name);
@@ -506,6 +509,7 @@ impl Backups {
             checked: None,
             check_part: 0,
             damaged: false,
+            copies: Vec::new(),
         };
         let unwritable = |e: io::Error| Error::DestinationUnwritable {
             detail: e.to_string(),
@@ -707,6 +711,12 @@ impl Backups {
                 if e != Error::Cancelled {
                     run.upkeep = Some(e);
                     self.record(id, &run)?;
+                }
+            }
+            // Après le ménage, pour ne pas copier ce qui vient d'être effacé.
+            if let Err(e) = self.update_copies(id, cancel) {
+                if e != Error::Cancelled {
+                    return Err(e);
                 }
             }
         }
@@ -955,7 +965,7 @@ fn own_versions(vault: &Vault) -> Result<Vec<Snapshot>, Error> {
 }
 
 /// Place à toujours laisser libre : 1 % du disque, 500 Mo au plus.
-fn floor(folder: &Path) -> u64 {
+pub(crate) fn floor(folder: &Path) -> u64 {
     fs4::total_space(folder).map_or(0, |t| (t / 100).min(500_000_000))
 }
 
@@ -1057,7 +1067,7 @@ fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
-fn is_vault(path: &Path) -> bool {
+pub(crate) fn is_vault(path: &Path) -> bool {
     path.join("config").is_file() && path.join("keys").is_dir()
 }
 
@@ -1070,7 +1080,7 @@ fn is_empty_or_absent(path: &Path) -> bool {
 
 /// Nom de dossier accepté par tous les systèmes, pour qu'un disque passe de
 /// l'un à l'autre.
-fn folder_name(name: &str) -> Result<String, Error> {
+pub(crate) fn folder_name(name: &str) -> Result<String, Error> {
     let clean: String = name
         .trim()
         .chars()
@@ -1097,7 +1107,7 @@ fn folder_name(name: &str) -> Result<String, Error> {
     })
 }
 
-fn random_hex(bytes: usize) -> Result<String, Error> {
+pub(crate) fn random_hex(bytes: usize) -> Result<String, Error> {
     let mut b = vec![0u8; bytes];
     getrandom::fill(&mut b).map_err(|e| Error::Other {
         detail: e.to_string(),
@@ -1105,7 +1115,7 @@ fn random_hex(bytes: usize) -> Result<String, Error> {
     Ok(b.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-const README: &str = "\
+pub(crate) const README: &str = "\
 BackupMe
 ========
 
