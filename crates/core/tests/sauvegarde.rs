@@ -5,7 +5,7 @@ use backupme_core::{
     backups::{Backup, Backups, Error, Launch, NewBackup, Outcome, Secrets},
     restic::{default_binary, Restic},
     selection::Selection,
-    settings::{Keep, Options, Preferences, WhenFull},
+    settings::{Keep, Options, Preferences},
     vault::{new_recovery_key, ItemState, Place},
 };
 use std::{
@@ -472,7 +472,7 @@ fn makes_room_only_when_allowed_and_keeps_recent_versions() {
     fails();
     assert_eq!(versions().len(), 7, "rien n'est effacé sans accord");
     let options = Options {
-        when_full: WhenFull::MakeRoom,
+        when_full: backupme_core::settings::WhenFull::MakeRoom,
         ..Options::default()
     };
     l.app.update_options(&b.id, options).unwrap();
