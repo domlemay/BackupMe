@@ -1,0 +1,17 @@
+[package]
+name = "backupme-service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+backupme-core = { path = "../core" }
+interprocess = "2.4"
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+widestring = "1"
+windows-service = "0.8"
