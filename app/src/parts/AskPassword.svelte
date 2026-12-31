@@ -8,6 +8,7 @@
     help = "",
     confirm = t.ask.ok,
     danger = false,
+    plain = false,
     onclose,
     onsubmit,
   }: {
@@ -15,6 +16,8 @@
     help?: string;
     confirm?: string;
     danger?: boolean;
+    /** Copies lisibles : une confirmation suffit, sans mot de passe. */
+    plain?: boolean;
     onclose: () => void;
     /** Échoue avec « wrong_password » pour laisser corriger. */
     onsubmit: (password: string) => Promise<void>;
@@ -42,6 +45,7 @@
 <Dialog {title} {onclose}>
   <form onsubmit={submit}>
     {#if help}<p>{help}</p>{/if}
+    {#if !plain}
     <label class="field">
       {t.ask.password}
       <!-- svelte-ignore a11y_autofocus -->
@@ -54,12 +58,13 @@
       />
     </label>
     <label class="check"><input type="checkbox" bind:checked={shown} />{t.ask.show}</label>
+    {/if}
     {#if error}<p class="bad" role="alert">{error}</p>{/if}
     <div class="actions">
       <button type="button" class="secondary" onclick={onclose} disabled={busy}>
         {t.ui.cancel}
       </button>
-      <button type="submit" class={danger ? "danger" : "primary"} disabled={busy || !password}>
+      <button type="submit" class={danger ? "danger" : "primary"} disabled={busy || (!plain && !password)}>
         {confirm}
       </button>
     </div>

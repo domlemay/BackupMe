@@ -5,7 +5,7 @@
 //! l'essai : tout ce qu'il contient peut être effacé.
 
 use backupme_core::{
-    backups::{Backup, Backups, Error, Launch, NewBackup, Secrets},
+    backups::{Backup, Backups, Error, Format, Launch, NewBackup, Secrets},
     copies::When,
     restic::{default_binary, Restic},
     selection::Selection,
@@ -91,6 +91,7 @@ fn a_backup_lives_on_a_server() {
         },
         destination: "BackupMe".into(),
         server: Some(server.clone()),
+        format: Format::Vault,
         options: Options::default(),
     };
 
@@ -184,6 +185,87 @@ fn a_backup_lives_on_a_server() {
     assert_eq!(link.read(&keys_file).unwrap_or_default(), keys_before);
     let vault = format!("{home}/BackupMe/Projets clients/coffre/config");
     assert!(link.exists(&vault).unwrap());
+
+    readable_copies(&server, &link, &home, word);
+    assert_eq!(link.read(&keys_file).unwrap_or_default(), keys_before);
+}
+
+/// Les mêmes fichiers sur le serveur, sans chiffrement ni restic.
+fn readable_copies(server: &Server, link: &Link, home: &str, word: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |p: &str| dir.path().join(p);
+    fs::create_dir_all(at("moi/sous")).unwrap();
+    fs::create_dir_all(at("cle")).unwrap();
+    for i in 0..60 {
+        fs::write(at(&format!("moi/sous/{i}.txt")), i.to_string()).unwrap();
+    }
+    fs::write(at("moi/été.txt"), "première").unwrap();
+    let mine = app(dir.path(), Memory::default());
+    let new = NewBackup {
+        name: "Lisible".into(),
+        selection: Selection {
+            rules: [(at("moi"), true)].into(),
+            skip_temporary: true,
+            skip_names: vec![],
+        },
+        destination: "BackupMe".into(),
+        server: Some(server.clone()),
+        format: Format::Plain,
+        options: Options::default(),
+    };
+    let b = mine.create(new, "", "", word).unwrap();
+    let copies = Path::new("copies/lisibles");
+    mine.add_copy(&b.id, copies, Some(server.clone()), word, When::Backup)
+        .unwrap();
+    run(&mine, &b);
+    fs::write(at("moi/été.txt"), "la seconde").unwrap();
+    run(&mine, &b);
+    fs::remove_file(at("moi/été.txt")).unwrap();
+    run(&mine, &b);
+    assert_eq!(mine.get(&b.id).unwrap().copies[0].error, None);
+    let key = mine
+        .quick_copy(&b.id, &at("cle"), true, &GO, &mut |_, _| {})
+        .unwrap();
+
+    let other = tempfile::tempdir().unwrap();
+    let theirs = app(other.path(), Memory::default());
+    let from = || Some((server.clone(), word.to_owned()));
+    let copy = format!("{home}/copies/lisibles/Lisible");
+    for (folder, remote) in [
+        (b.folder.as_path(), from()),
+        (Path::new(&copy), from()),
+        (key.as_path(), None),
+    ] {
+        let v = theirs.open_folder(folder, remote, "").unwrap();
+        v.check().unwrap();
+        let versions = v.versions().unwrap();
+        let counts: Vec<_> = versions
+            .iter()
+            .map(|v| v.summary.total_files_processed)
+            .collect();
+        assert_eq!(counts, [60, 61, 61]);
+        for (n, content) in [(1, "la seconde"), (2, "première")] {
+            let to = tempfile::tempdir().unwrap();
+            let place = Place::Folder(to.path().into());
+            let done = v
+                .restore(&versions[n], &[], &place, "essai", &GO, &mut |_| {})
+                .unwrap();
+            assert_eq!(done.problems.count, 0);
+            let found = walk(to.path());
+            assert!(found.len() == 61 && found.iter().any(|c| c == content));
+        }
+    }
+
+    // Une version effacée laisse les autres entières.
+    let v = mine.known_vault(&b.id).unwrap();
+    let id = v.versions().unwrap()[1].id.clone();
+    v.forget_one(&id, &GO).unwrap();
+    v.check().unwrap();
+    assert_eq!(v.versions().unwrap().len(), 2);
+    mine.forget(&b.id, "").unwrap();
+    assert!(link
+        .exists(&format!("{home}/BackupMe/Lisible/Fichiers"))
+        .unwrap());
 }
 
 /// Contenu de tous les fichiers sous ce dossier.

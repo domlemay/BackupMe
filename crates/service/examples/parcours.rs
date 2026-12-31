@@ -11,7 +11,7 @@
 //! `parcours --autre` vérifie qu'un autre compte ne voit et ne lance rien.
 
 use backupme_core::{
-    backups::{Backups, Launch, NewBackup, Outcome, Run, Secrets},
+    backups::{Backups, Format, Launch, NewBackup, Outcome, Run, Secrets},
     client,
     protocol::{Command, Enrollment, Response, Secret, TaskList, TaskState},
     restic::{default_binary, Restic},
@@ -112,6 +112,7 @@ fn main() -> Outcomes<()> {
     .map_err(text)?;
     let new = NewBackup {
         server: None,
+        format: Format::Vault,
         name: "Essai du service".into(),
         selection: Selection {
             rules: [(root.join("moi"), true)].into(),
@@ -128,7 +129,7 @@ fn main() -> Outcomes<()> {
         tasks(Command::Enroll(Enrollment {
             id: b.id.clone(),
             data_dir: data_dir.clone(),
-            key: Secret(app.computer_key(&b.id).unwrap_or_default()),
+            key: Secret(app.computer_key(&b).unwrap_or_default()),
             schedule,
         }))
     };

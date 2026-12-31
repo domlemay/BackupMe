@@ -511,8 +511,15 @@ async fn add_copy(
     when: When,
 ) -> Result<Copy, Error> {
     work(app, move |_, desk| {
-        desk.backups
-            .add_copy(&id, &folder, server, &server_password, when)
+        let remote = server.is_some();
+        let copy = desk
+            .backups
+            .add_copy(&id, &folder, server, &server_password, when)?;
+        // Des copies lisibles n'avaient peut-être aucune clé avant ce serveur.
+        if remote {
+            overview(&desk.backups, Some(&id))?;
+        }
+        Ok(copy)
     })
     .await
 }
@@ -577,8 +584,8 @@ async fn cancel_task(app: AppHandle, id: String) -> Result<(), Error> {
     .await
 }
 
-/// Ouvre un coffre avec un mot de passe : une sauvegarde de la liste, ou un
-/// dossier venu d'un autre ordinateur.
+/// Ouvre une sauvegarde de la liste, ou un dossier venu d'un autre ordinateur.
+/// Des copies lisibles n'ont pas de mot de passe : il est ignoré.
 #[tauri::command]
 async fn open_vault(
     app: AppHandle,
@@ -611,7 +618,7 @@ async fn versions(app: AppHandle, source: Source) -> Result<Vec<Snapshot>, Error
     work(app, move |_, desk| Ok(desk.vault(&source)?.versions()?)).await
 }
 
-/// Efface une version pour de bon. Le mot de passe est toujours exigé.
+/// Efface une version pour de bon. Un coffre exige toujours le mot de passe.
 #[tauri::command]
 async fn delete_version(
     app: AppHandle,
