@@ -107,6 +107,8 @@ Une fois par semaine, BackupMe relit une partie du coffre pour vérifier que vos
 
 Les boutons du haut limitent la liste. **Problèmes** montre seulement ce qui a échoué, ce qui a été interrompu et ce qui a des fichiers manquants. Si vous avez plusieurs sauvegardes, le menu **Sauvegarde** permet d'en choisir une.
 
+![L'écran Historique : une sauvegarde en cours, une restauration réussie et une sauvegarde échouée](../images/fr/historique.webp)
+
 | Résultat | Signification |
 | --- | --- |
 | En cours | L'action n'est pas terminée |
