@@ -36,7 +36,9 @@ const packed = join(dir, archive);
 writeFileSync(packed, data);
 const output = join(dir, windows ? "restic.exe" : "restic");
 if (windows) {
-  execFileSync("tar", ["-xf", packed, "-C", dir]);
+  // Celui de Windows, et non le tar de Git, qui prend « D: » pour un ordinateur distant.
+  const tar = join(process.env.SystemRoot, "System32", "tar.exe");
+  execFileSync(tar, ["-xf", packed, "-C", dir]);
   renameSync(join(dir, `restic_${VERSION}_${target}.exe`), output);
 } else {
   writeFileSync(output, execFileSync("bzip2", ["-dc", packed], { maxBuffer: 256 * 1024 * 1024 }));
