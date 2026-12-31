@@ -7,6 +7,7 @@ use crate::{
     alerts::Space,
     disks,
     journal::{self, Action, Entry, Journal, State},
+    lock::Lock,
     power,
     restic::{Error as ResticError, Problems, Progress, Restic, Snapshot},
     selection::{temporary_folders, valid_name_pattern, Selection},
@@ -15,7 +16,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::{self, File, TryLockError},
+    fs::{self, File},
     io,
     io::Write,
     path::{Path, PathBuf},
@@ -258,21 +259,14 @@ impl Backups {
     }
 
     /// La fenêtre et le service écrivent dans les mêmes réglages. Le verrou
-    /// tombe quand le fichier rendu est fermé.
-    fn lock(&self) -> Result<File, Error> {
-        let f = self.lock_file("reglages.verrou")?;
-        f.lock()?;
-        Ok(f)
+    /// tombe quand le résultat disparaît.
+    fn lock(&self) -> Result<Lock, Error> {
+        Ok(Lock::wait(self.lock_file("reglages.verrou")?)?)
     }
 
     /// Une seule sauvegarde à la fois, même entre la fenêtre et le service.
-    pub(crate) fn lock_job(&self) -> Result<File, Error> {
-        let f = self.lock_file("travail.verrou")?;
-        match f.try_lock() {
-            Ok(()) => Ok(f),
-            Err(TryLockError::WouldBlock) => Err(Error::Busy),
-            Err(TryLockError::Error(e)) => Err(e.into()),
-        }
+    pub(crate) fn lock_job(&self) -> Result<Lock, Error> {
+        Lock::attempt(self.lock_file("travail.verrou")?)?.ok_or(Error::Busy)
     }
 
     fn read(&self) -> Result<Settings, Error> {
