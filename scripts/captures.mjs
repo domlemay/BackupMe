@@ -52,6 +52,8 @@ function sample(lang) {
     name,
     selection: { rules: {}, skip_temporary: true, skip_names: [] },
     folder: `E:\\BackupMe\\${name}`,
+    server: null,
+    room: null,
     runs: [],
     options: { schedule: daily, keep: "history", when_full: "stop", reserve: 0, paused: false },
     checked: at(-3, "20:06"),
@@ -74,8 +76,8 @@ function sample(lang) {
   ];
   const size = { files: 18204, bytes: 212 * GB };
   const copies = [
-    { id: "c1", folder: `${home}\\OneDrive\\BackupMe\\${work}`, when: { every: "backup" }, done: at(-1, "20:04"), error: null },
-    { id: "c2", folder: `F:\\BackupMe\\${work}, archives`, when: { every: "month", keep: 6 }, done: at(-13, "20:05"), error: null },
+    { id: "c1", folder: `${home}\\OneDrive\\BackupMe\\${work}`, server: null, when: { every: "backup" }, done: at(-1, "20:04"), error: null },
+    { id: "c2", folder: `F:\\BackupMe\\${work}, archives`, server: null, when: { every: "month", keep: 6 }, done: at(-13, "20:05"), error: null },
   ];
   const rows = [
     row("travail", work, { runs: workRuns, copies }),
@@ -201,6 +203,8 @@ function sample(lang) {
         item(L("Budget annuel.xlsx", "Yearly budget.xlsx"), "changed", 212_000),
         item(L("Entente fournisseur.pdf", "Supplier agreement.pdf"), "missing", 1_400_000),
       ],
+      // Empreinte inventée.
+      server_fingerprint: "SHA256:Exemple0Seulement1Exemple2Seulement3Exemple4x",
       close_vault: null,
       stop_measures: null,
     },
@@ -214,7 +218,7 @@ function sample(lang) {
       ...inside.map(([n, s]) => [`${home}\\Documents\\${n}`, s * GB]),
     ]),
     service: {
-      status: { type: "status", service_version: "0.4.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
+      status: { type: "status", service_version: "0.5.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
       check_access: {
         type: "access",
         folders: ["Desktop", "Documents", "Downloads"].map((f) => ({ folder: f, readable: 1, denied: 0 })),
@@ -280,6 +284,17 @@ const shots = [
   { name: "accueil" },
   { name: "creer-1-fichiers", go: (p, d) => wizard(p, d, 0) },
   { name: "creer-2-destination", go: (p, d) => wizard(p, d, 1) },
+  {
+    name: "serveur",
+    go: async (p, d) => {
+      await wizard(p, d, 1);
+      await p.locator("main select").first().selectOption({ index: 3 });
+      const fields = p.locator("main input");
+      for (const [n, text] of ["vps.example.com", "22", "alex", "exemple-seulement"].entries()) await fields.nth(n).fill(text);
+      await p.locator("main .actions .secondary").first().click();
+      await p.locator("main .notice .path").waitFor();
+    },
+  },
   { name: "creer-3-protection", go: (p, d) => wizard(p, d, 2) },
   { name: "creer-4-horaire", go: (p, d) => wizard(p, d, 3) },
   { name: "creer-5-resume", go: (p, d) => wizard(p, d, 4) },

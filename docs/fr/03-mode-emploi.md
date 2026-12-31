@@ -42,8 +42,23 @@ Choisissez un endroit et un dossier. BackupMe y crée un sous-dossier au nom de 
 | Cloud : OneDrive, Dropbox, iCloud ou Google Drive | BackupMe écrit dans le dossier du cloud sur votre ordinateur, puis le cloud l'envoie. La sauvegarde occupe donc aussi de la place sur l'ordinateur |
 | Bibliothèque SharePoint | Synchronisez-la d'abord avec OneDrive, puis choisissez son dossier avec **Parcourir…** |
 | NAS ou dossier partagé | Connectez-le d'abord dans l'explorateur de fichiers ou le Finder, puis choisissez-le avec **Parcourir…**. Sous Windows, une adresse comme `\\NAS\Sauvegardes` convient aussi |
+| Serveur ou VPS | Choisissez **Un serveur ou un VPS (SFTP)…**. BackupMe s'y connecte lui-même, même si personne n'a ouvert de session |
 
 > **Cloud et NAS : gardez votre session ouverte.** Un NAS est relié à votre session, et l'envoi vers un cloud aussi. Si personne n'a ouvert de session à l'heure prévue, la sauvegarde vers un NAS échoue et sera reprise plus tard. BackupMe ne peut pas confirmer que le cloud a fini l'envoi : vérifiez-le dans l'icône du cloud.
+
+#### Sur un serveur ou un VPS
+
+Il faut un serveur qui accepte les connexions SFTP par SSH, et un compte sur ce serveur. L'hébergeur ou la personne qui gère le serveur vous donne ces renseignements.
+
+1. Choisissez **Un serveur ou un VPS (SFTP)…**.
+2. Remplissez **Adresse du serveur**, **Port**, **Nom d'utilisateur**, **Mot de passe du serveur** et **Dossier sur le serveur**, puis cliquez sur **Se connecter**.
+3. À la question **Est-ce bien votre serveur ?**, comparez l'empreinte affichée avec celle que donne votre hébergeur, puis cliquez sur **Oui, c'est mon serveur**.
+
+![Le formulaire de connexion à un serveur, avec l'empreinte à vérifier](../images/fr/serveur.webp)
+
+Le mot de passe du serveur sert une seule fois et n'est jamais enregistré. BackupMe ajoute sa propre clé à votre compte sur le serveur, puis utilise cette clé. Si l'empreinte du serveur change un jour, BackupMe refuse de s'y connecter et vous avertit.
+
+Vos fichiers sont chiffrés avant de partir. L'espace libre s'affiche seulement si le serveur le donne, et il n'est pas possible d'y réserver de l'espace.
 
 ### 3. Protection
 
@@ -106,7 +121,7 @@ Cliquez sur **Détails** pour voir l'historique, l'horaire et l'espace libre.
 - **Modifier les fichiers** change les fichiers choisis. Les versions déjà enregistrées ne changent pas.
 - **Suspendre** arrête l'horaire de cette sauvegarde jusqu'à **Reprendre**.
 - **Gérer les versions** permet d'en supprimer une, après le mot de passe.
-- **Retirer** enlève la sauvegarde de la liste, après le mot de passe. Le coffre reste sur son disque et peut encore être ouvert depuis **Restaurer**.
+- **Retirer** enlève la sauvegarde de la liste, après le mot de passe. Le coffre reste à sa place et peut encore être ouvert depuis **Restaurer**.
 
 Une fois par semaine, BackupMe relit une partie du coffre pour vérifier que vos fichiers sont encore intacts. Tout est relu en 12 semaines.
 
@@ -115,7 +130,7 @@ Une fois par semaine, BackupMe relit une partie du coffre pour vérifier que vos
 Une sauvegarde sur un seul disque disparaît avec ce disque. Dans **Détails**, la section **Copies ailleurs** permet d'en garder d'autres exemplaires.
 
 1. Cliquez sur **Ajouter une copie**.
-2. Choisissez l'endroit, sur un autre disque que la sauvegarde principale.
+2. Choisissez l'endroit : un autre disque que la sauvegarde principale, un cloud, un NAS ou un serveur.
 3. Choisissez le moment, puis cliquez sur **Ajouter**.
 
 | Moment | Ce qui est gardé |
@@ -217,6 +232,8 @@ Chaque fichier restauré est relu et vérifié.
 ### Sur un autre ordinateur
 
 Si l'ordinateur est perdu ou brisé, installez BackupMe sur un autre, puis branchez le disque de sauvegarde. Dans **Restaurer**, choisissez **Ouvrir une autre sauvegarde…**, sélectionnez le dossier qui porte le nom de la sauvegarde, puis entrez le mot de passe ou la clé de récupération.
+
+Si la sauvegarde est sur un serveur, choisissez plutôt **Ouvrir une sauvegarde sur un serveur…** et connectez-vous avec le mot de passe du serveur.
 
 ## Est-ce que le service fonctionne ?
 

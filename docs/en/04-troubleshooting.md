@@ -8,6 +8,16 @@ The backup drive is probably unplugged. Plug it in, then try again. On Windows, 
 
 ![The Details screen when the vault is not found, with what to do](../images/en/probleme.webp)
 
+## The server is not answering or refuses the connection
+
+The versions already saved are not affected.
+
+- **The server is not answering**: check your Internet connection, then that the server is on and that its address and port have not changed. A planned backup is tried again later.
+- **The server refuses the user name, the password or this computer**: BackupMe's key may have been removed from the server. In **Details**, click **Restore the connection** and enter the server password.
+- **This server no longer has the same fingerprint**: the server was reinstalled, or another computer is posing as it. Ask your provider for the new fingerprint. Use **Restore the connection** only if it matches the one shown.
+- **This server does not accept SSH keys**: ask your provider to turn them on. BackupMe needs them, because it does not save your password.
+- **This computer's keychain is not available**: on Linux, install GNOME Keyring or KWallet, then sign in again.
+
 ## A copy is out of date
 
 The main backup is not affected. In **Details**, the **Copies elsewhere** section gives the reason.
