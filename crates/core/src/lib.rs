@@ -11,6 +11,7 @@ pub mod explorer;
 pub mod journal;
 mod lock;
 pub mod mirror;
+pub mod plain;
 pub mod power;
 pub mod protocol;
 pub mod restic;

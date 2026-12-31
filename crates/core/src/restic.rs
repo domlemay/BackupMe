@@ -85,6 +85,9 @@ pub struct BackupReport {
 pub struct Problems {
     pub count: u64,
     pub first: Vec<String>,
+    /// Certains noms sont refusés par la destination.
+    #[serde(default)]
+    pub names: bool,
 }
 
 impl Problems {
@@ -95,10 +98,17 @@ impl Problems {
         }
     }
 
+    /// Un nom que la destination n'accepte pas.
+    pub fn refuse(&mut self, text: String) {
+        self.names = true;
+        self.add(text);
+    }
+
     pub fn merge(&mut self, other: Problems) {
         self.count += other.count;
         self.first.extend(other.first);
         self.first.truncate(50);
+        self.names |= other.names;
     }
 }
 

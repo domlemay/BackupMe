@@ -3,12 +3,12 @@
 
 use crate::{
     backups::{
-        folder_name, is_vault, margin, random_hex, unwritable, Backup, Backups, Error, README,
-        VAULT_FOLDER,
+        folder_name, is_vault, margin, random_hex, unwritable, Backup, Backups, Error, Format,
+        PLAIN_README, README, VAULT_FOLDER,
     },
     disks,
     journal::{self, Action, Entry},
-    mirror,
+    mirror, plain,
     server::Server,
     spot::{check_plugged, Spot},
 };
@@ -50,14 +50,14 @@ pub struct Copy {
     pub error: Option<Error>,
 }
 
-/// Un coffre et son mode d'emploi, dans `folder`.
+/// Une sauvegarde et son mode d'emploi, dans `folder`.
 fn write_copy(
+    app: &Backups,
     from: &Spot,
     folder: &Spot,
     cancel: &AtomicBool,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<u64, Error> {
-    let to = folder.join(VAULT_FOLDER);
     let enough = |needed: u64| match folder.room() {
         Some(r) if needed.saturating_add(margin(r.total)) > r.free => Err(Error::NotEnoughSpace {
             required: needed.saturating_add(margin(r.total)),
@@ -65,6 +65,19 @@ fn write_copy(
         }),
         _ => Ok(()),
     };
+    if from.join(plain::MARK).exists()? {
+        let prefs = app.preferences()?;
+        let mut main = app.plain(from.clone());
+        (main.speed, main.limit) = (prefs.speed, prefs.limit);
+        folder.create_folder()?;
+        let to = app.plain(folder.clone());
+        let bytes = main.mirror(&to, &enough, cancel, on_progress)?;
+        folder
+            .join("LISEZ-MOI.txt")
+            .write(PLAIN_README.as_bytes())?;
+        return Ok(bytes);
+    }
+    let to = folder.join(VAULT_FOLDER);
     to.create_folder()?;
     let vault = from.join(VAULT_FOLDER);
     let done = mirror::mirror(&vault, &to, &enough, cancel, on_progress)?;
@@ -72,11 +85,22 @@ fn write_copy(
     Ok(done.bytes)
 }
 
-/// `folder` contient une copie du coffre de `main`, et non d'un autre.
+/// Fichier qui distingue une sauvegarde de toutes les autres.
+fn proof(b: Format) -> String {
+    match b {
+        Format::Vault => format!("{VAULT_FOLDER}/config"),
+        Format::Plain => plain::MARK.to_owned(),
+    }
+}
+
+/// `folder` contient une copie de `main`, et non d'une autre sauvegarde.
 fn is_copy_of(main: &Spot, folder: &Spot) -> Result<bool, Error> {
-    let config = |s: &Spot| s.join(VAULT_FOLDER).join("config").read();
-    let mine = config(main)?;
-    Ok(mine.is_some() && mine == config(folder)?)
+    for f in [Format::Vault, Format::Plain] {
+        if let Some(mine) = main.join(&proof(f)).read()? {
+            return Ok(folder.join(&proof(f)).read()? == Some(mine));
+        }
+    }
+    Ok(false)
 }
 
 fn is_free(folder: &Spot) -> Result<bool, Error> {
@@ -184,10 +208,11 @@ impl Backups {
         }
         let prepare = || match when {
             When::Backup => {
-                let config = |s: &Spot| s.join(VAULT_FOLDER).join("config");
-                let content = config(&main).read()?.ok_or(Error::VaultMissing)?;
-                spot.join(VAULT_FOLDER).create_folder()?;
-                config(&spot).write(&content)
+                let proof = proof(b.format);
+                let content = main.join(&proof).read()?.ok_or(Error::VaultMissing)?;
+                let folder = proof.rsplit_once('/').map_or("", |(up, _)| up);
+                spot.join(folder).create_folder()?;
+                spot.join(&proof).write(&content)
             }
             When::Month { .. } => {
                 spot.create_folder()?;
@@ -267,9 +292,9 @@ impl Backups {
                         if !is_copy_of(&main, &spot)? {
                             return Err(Error::VaultMissing);
                         }
-                        write_copy(&main, &spot, cancel, &mut |_, _| {})?
+                        write_copy(self, &main, &spot, cancel, &mut |_, _| {})?
                     }
-                    Some(keep) => copy_month(&main, &spot, &month, keep, cancel)?,
+                    Some(keep) => copy_month(self, &main, &spot, &month, keep, cancel)?,
                 };
                 Ok(())
             });
@@ -316,8 +341,10 @@ impl Backups {
             check_plugged(&parent).map_err(|e| Error::DestinationUnwritable {
                 detail: e.to_string(),
             })?;
-            e.added = write_copy(&main, &spot, cancel, on_progress)?;
-            if verify {
+            e.added = write_copy(self, &main, &spot, cancel, on_progress)?;
+            if verify && b.format == Format::Plain {
+                self.plain(spot.clone()).check(cancel, on_progress)?;
+            } else if verify {
                 mirror::verify(&spot.join(VAULT_FOLDER), cancel, on_progress)?;
             }
             Ok(folder.clone())
@@ -326,6 +353,7 @@ impl Backups {
 }
 
 fn copy_month(
+    app: &Backups,
     main: &Spot,
     root: &Spot,
     month: &str,
@@ -337,7 +365,7 @@ fn copy_month(
     }
     // Un nom à part jusqu'à la fin : une copie coupée ne compte pas pour le mois.
     let part = root.join(&format!("{month}{UNFINISHED}"));
-    let added = write_copy(main, &part, cancel, &mut |_, _| {})?;
+    let added = write_copy(app, main, &part, cancel, &mut |_, _| {})?;
     part.rename(&root.join(month))?;
     let all = months(main, root)?;
     let extra = all.len().saturating_sub(keep as usize);

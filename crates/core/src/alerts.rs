@@ -107,6 +107,7 @@ mod tests {
 
     fn backup(schedule: Schedule, runs: Vec<Run>) -> Backup {
         Backup {
+            format: Default::default(),
             server: None,
             room: None,
             id: "a".into(),
