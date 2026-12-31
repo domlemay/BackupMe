@@ -69,7 +69,8 @@ jobs:
           $essai = "$PWD\target\release\examples\parcours.exe"
           mkdir $env:USERPROFILE\essai\moi, $env:USERPROFILE\ouvert | Out-Null
           Set-Content $env:USERPROFILE\essai\moi\interdit.txt secret
-          icacls $env:USERPROFILE\essai\moi\interdit.txt /inheritance:r /grant:r '*S-1-5-18:F'
+          icacls $env:USERPROFILE\essai\moi\interdit.txt /deny "${env:USERNAME}:(R)"
+          icacls $env:USERPROFILE\essai\moi\interdit.txt
           $id = & $essai $env:USERPROFILE\essai --garder
           & $essai $env:USERPROFILE\ouvert --ouvert
 
@@ -127,8 +128,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev
       - run: node scripts/fetch-restic.mjs
+      - run: node scripts/prepare-service.mjs
       - run: npm ci
         working-directory: app
       - run: npx tauri build --bundles ${{ matrix.bundle }} -- --locked
@@ -148,6 +150,7 @@ jobs:
           retention-days: 14
       - run: rustup component add clippy
       - run: cargo clippy --locked --release -p backupme-app -- -D warnings
+      - run: cargo test --locked --release -p backupme-app
 
   docs:
     name: Documentation

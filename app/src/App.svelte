@@ -1,46 +1,63 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
   import { api, type Backup } from "./api";
+  import { all, refresh } from "./overview.svelte";
+  import { run, runs } from "./runs.svelte";
+  import AskPassword from "./parts/AskPassword.svelte";
   import { t } from "./i18n";
   import Dialog from "./parts/Dialog.svelte";
   import Icon, { type IconName } from "./parts/Icon.svelte";
   import Help from "./views/Help.svelte";
   import Home from "./views/Home.svelte";
   import Recover from "./views/Recover.svelte";
-  import Service from "./views/Service.svelte";
+  import Detail from "./views/Detail.svelte";
+  import Settings from "./views/Settings.svelte";
   import Wizard from "./views/Wizard.svelte";
 
-  type View = "home" | "recover" | "service" | "help";
+  type View = "home" | "recover" | "settings" | "help";
   const menu: { view: View; icon: IconName; label: string }[] = [
     { view: "home", icon: "home", label: t.ui.backups },
     { view: "recover", icon: "restore", label: t.ui.restore },
-    { view: "service", icon: "gear", label: t.ui.status },
+    { view: "settings", icon: "gear", label: t.ui.settings },
     { view: "help", icon: "help", label: t.help },
   ];
 
   let view = $state<View>("home");
   let wizard = $state<{ edit: Backup | null } | null>(null);
   let recoverId = $state<string | null>(null);
-  /** Sauvegarde tout juste créée, à lancer dès l'arrivée sur l'accueil. */
-  let startId = $state<string | null>(null);
+  let detailId = $state<string | null>(null);
+  const detail = $derived(all.now?.backups.find((b) => b.id === detailId));
+  const asked = $derived(all.now?.backups.find((b) => b.id === runs.asking));
   let closing = $state(false);
 
   void listen("close-asked", () => (closing = true));
 
   function go(to: View, id: string | null = null): void {
     recoverId = id;
+    detailId = null;
     view = to;
   }
+
+  // Écran demandé par l'icône près de l'horloge.
+  function show(asked: string | null): void {
+    if (wizard) return;
+    if (asked === "home" || asked === "recover" || asked === "settings") go(asked);
+  }
+  void listen<string>("view", (e) => show(e.payload));
+  void api.askedView().then(show);
 </script>
 
 {#if wizard}
   <Wizard
     edit={wizard.edit}
-    onclose={() => (wizard = null)}
-    oncreated={(id) => {
-      startId = id;
+    onclose={() => {
       wizard = null;
-      view = "home";
+      void refresh();
+    }}
+    oncreated={(id) => {
+      wizard = null;
+      go("home");
+      void refresh().then(() => run(id));
     }}
   />
 {:else}
@@ -56,12 +73,17 @@
     {/each}
   </nav>
   <main>
-    {#if view === "home"}
+    {#if view === "home" && detail}
+      <Detail
+        row={detail}
+        onback={() => (detailId = null)}
+        onedit={() => (wizard = { edit: detail })}
+        onrecover={() => go("recover", detail.id)}
+      />
+    {:else if view === "home"}
       <Home
-        {startId}
-        onstarted={() => (startId = null)}
         onnew={() => (wizard = { edit: null })}
-        onedit={(b) => (wizard = { edit: b })}
+        ondetail={(id) => (detailId = id)}
         onrecover={(id) => go("recover", id)}
       />
     {:else if view === "recover"}
@@ -69,9 +91,22 @@
     {:else if view === "help"}
       <Help />
     {:else}
-      <Service />
+      <Settings />
     {/if}
   </main>
+{/if}
+
+{#if asked}
+  <AskPassword
+    title={asked.name}
+    help={t.ask.keyMissing}
+    confirm={t.home.run}
+    onclose={() => (runs.asking = null)}
+    onsubmit={async (password) => {
+      await run(asked.id, password);
+      runs.asking = null;
+    }}
+  />
 {/if}
 
 {#if closing}

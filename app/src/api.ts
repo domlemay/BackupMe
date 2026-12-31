@@ -25,18 +25,73 @@ export interface Run {
   bytes: number;
   added: number;
   problems: Problems;
+  error: Failure | null;
+  upkeep: Failure | null;
+  scheduled: boolean;
 }
+export type Schedule =
+  | { every: "manual" }
+  | { every: "hour"; minute: number }
+  | { every: "day"; hour: number; minute: number }
+  | { every: "week"; weekday: number; hour: number; minute: number }
+  | { every: "month"; day: number; hour: number; minute: number };
+export interface Options {
+  schedule: Schedule;
+  keep: "all" | "history" | "last";
+  when_full: "stop" | "make_room";
+  reserve: number;
+  paused: boolean;
+}
+export interface Preferences {
+  speed: "quiet" | "normal" | "max";
+  limit: number;
+  wait_on_battery: boolean;
+  late_days: number;
+  low_space: number;
+  notify_success: boolean;
+  stay_active: boolean;
+  start_with_session: boolean;
+  paused_until: string | null;
+}
+export type Alert =
+  | { kind: "failed"; error: Failure | null }
+  | { kind: "late"; days: number }
+  | { kind: "damaged" }
+  | { kind: "low_space"; free: number; total: number };
+export type TaskState =
+  | { kind: "idle" | "queued" | "retrying" }
+  | { kind: "running"; progress: Progress | null };
+/** Une sauvegarde, avec ce que le service et le disque en disent. */
+export interface Row extends Backup {
+  alerts: Alert[];
+  space: { free: number; total: number; reserved: number } | null;
+  managed: boolean;
+  next: string | null;
+  state: TaskState | null;
+}
+export interface Overview {
+  backups: Row[];
+  service: "ready" | "outdated" | "missing";
+  open_files: boolean;
+  preferences: Preferences;
+  os: string;
+}
+export type ServiceAction = "install" | "uninstall" | "allow_open_files" | "deny_open_files";
 export interface Backup {
   id: string;
   name: string;
   selection: Selection;
   folder: string;
   runs: Run[];
+  options: Options;
+  checked: string | null;
+  damaged: boolean;
 }
 export interface NewBackup {
   name: string;
   selection: Selection;
   destination: string;
+  options: Options;
 }
 export interface Destination {
   folder: string;
@@ -103,7 +158,10 @@ export type Failure =
         | "vault_missing"
         | "disk_full"
         | "cancelled"
-        | "not_found";
+        | "not_found"
+        | "invalid_schedule"
+        | "busy"
+        | "deferred";
     };
 
 export const api = {
@@ -118,13 +176,22 @@ export const api = {
   saveRecoveryKey: (name: string, text: string) =>
     invoke<boolean>("save_recovery_key", { name, text }),
   print: () => invoke<void>("print_page"),
-  list: () => invoke<Backup[]>("list_backups"),
+  overview: () => invoke<Overview>("get_overview"),
+  setOptions: (id: string, options: Options) => invoke<void>("set_options", { id, options }),
+  setPreferences: (preferences: Preferences) => invoke<void>("set_preferences", { preferences }),
+  togglePause: () => invoke<void>("toggle_pause"),
+  changeService: (action: ServiceAction) => invoke<void>("change_service", { action }),
+  openDiskAccess: () => invoke<void>("open_disk_access"),
+  askedView: () => invoke<string | null>("asked_view"),
+  cancelTask: (id: string) => invoke<void>("cancel_task", { id }),
+  deleteVersion: (id: string, version: string, password: string) =>
+    invoke<void>("delete_version", { id, version, password }),
   create: (value: NewBackup, password: string, recoveryKey: string) =>
     invoke<Backup>("create_backup", { new: value, password, recoveryKey }),
   updateSelection: (id: string, selection: Selection) =>
     invoke<void>("update_selection", { id, selection }),
   forget: (id: string, password: string) => invoke<void>("forget_backup", { id, password }),
-  run: (id: string, password: string | null) => invoke<Run>("run_backup", { id, password }),
+  run: (id: string, password: string | null) => invoke<Run | null>("run_backup", { id, password }),
   cancel: () => invoke<void>("cancel_job"),
   openVault: (password: string, id: string | null, folder: string | null) =>
     invoke<void>("open_vault", { id, folder, password }),

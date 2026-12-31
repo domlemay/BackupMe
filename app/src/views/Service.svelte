@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { callService, type Access, type SelfTest, type Status } from "../api";
+  import { api, callService, type Access, type SelfTest, type Status } from "../api";
   import { duration, t } from "../i18n";
+  import { all } from "../overview.svelte";
 
   let status = $state.raw<Status | null>(null);
   let access = $state.raw<Access | null>(null);
@@ -46,21 +47,23 @@
     }),
   );
 
-  void refresh();
+  // Relu quand le service vient d'être installé, mis à jour ou retiré.
+  $effect(() => {
+    void all.now?.service;
+    void refresh();
+  });
 </script>
 
-<header>
-  <h1>{t.title}</h1>
-  <p>{t.intro}</p>
-</header>
 
 <section class="card pad" aria-live="polite">
+  <h2>{t.title}</h2>
+  <p>{t.intro}</p>
   {#if unreachable}
-    <h2 class="bad">{t.unreachable}</h2>
+    <strong class="bad">{t.unreachable}</strong>
     <p>{t.unreachableHelp}</p>
     <button type="button" class="secondary" onclick={() => void refresh()}>{t.retry}</button>
   {:else if status}
-    <h2 class="good">{t.running}</h2>
+    <strong class="good">{t.running}</strong>
     <dl>
       <dt>{t.version}</dt>
       <dd>{status.service_version}</dd>
@@ -70,7 +73,7 @@
       <dd>{duration(status.uptime_seconds)}</dd>
     </dl>
   {:else}
-    <h2>{t.checking}</h2>
+    <strong>{t.checking}</strong>
   {/if}
 </section>
 
@@ -107,5 +110,15 @@
         <dd class={f.tone}>{f.value}</dd>
       {/each}
     </dl>
+    {#if status?.os === "macos" && folders.some((f) => f.tone === "bad" || f.tone === "warn")}
+      <p class="warn">{t.service.diskAccess}</p>
+      <p>{t.service.diskAccessHelp}</p>
+      <div class="actions start">
+        <button type="button" class="primary" onclick={() => void api.openDiskAccess()}>
+          {t.service.diskAccessOpen}
+        </button>
+        <button type="button" class="secondary" onclick={() => void refresh()}>{t.retry}</button>
+      </div>
+    {/if}
   </section>
 {/if}

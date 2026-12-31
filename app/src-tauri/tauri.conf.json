@@ -10,7 +10,7 @@
   },
   "app": {
     "windows": [
-      { "title": "BackupMe", "width": 1100, "height": 760, "minWidth": 720, "minHeight": 520 }
+      { "create": false, "title": "BackupMe", "width": 1100, "height": 760, "minWidth": 720, "minHeight": 520 }
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
@@ -19,7 +19,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "externalBin": ["binaries/restic"],
+    "externalBin": ["binaries/restic", "binaries/backupme-service"],
     "macOS": { "signingIdentity": "-" },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }

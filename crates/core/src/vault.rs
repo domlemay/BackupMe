@@ -165,7 +165,8 @@ impl Vault {
         self.with(|r| r.forget(host, keep, cancel))
     }
 
-    pub(crate) fn forget_one(&self, id: &str, cancel: &AtomicBool) -> Result<(), Error> {
+    /// Efface une version pour de bon, et la place qu'elle seule occupait.
+    pub fn forget_one(&self, id: &str, cancel: &AtomicBool) -> Result<(), Error> {
         self.with(|r| r.forget_one(id, cancel))
     }
 

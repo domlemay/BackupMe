@@ -8,12 +8,14 @@
     type Disk,
     type FileEntry,
     type NewBackup,
+    type Options,
     type Selection,
     type Size,
   } from "../api";
-  import { bytes, errorText, number, t } from "../i18n";
+  import { bytes, errorText, number, scheduleText, t } from "../i18n";
   import Bar from "../parts/Bar.svelte";
   import Icon from "../parts/Icon.svelte";
+  import ScheduleForm from "../parts/ScheduleForm.svelte";
   import Tree from "../parts/Tree.svelte";
   import { baseName, join, sources, type Rules } from "../rules";
   import { Sizes } from "../sizes.svelte";
@@ -31,6 +33,8 @@
 
   const w = t.wizard;
   const MIN_PASSWORD = 10;
+  /** Le résumé. */
+  const LAST = 4;
   const sizes = new Sizes();
   onDestroy(() => sizes.stop());
 
@@ -58,6 +62,14 @@
   let keyStored = $state(false);
   let keyNote = $state("");
 
+  let options = $state.raw<Options>({
+    schedule: { every: "day", hour: 20, minute: 0 },
+    keep: "history",
+    when_full: "stop",
+    reserve: 0,
+    paused: false,
+  });
+
   const chosen = $derived(sources(rules));
   const selection = $derived<Selection>({
     rules,
@@ -67,7 +79,7 @@
       .map((l) => l.trim())
       .filter(Boolean),
   });
-  const draft = $derived<NewBackup>({ name: name.trim(), selection, destination: folder });
+  const draft = $derived<NewBackup>({ name: name.trim(), selection, destination: folder, options });
   const tooSmall = $derived(!!total && place?.free != null && total.bytes > place.free);
   const mismatch = $derived(confirm !== "" && confirm !== password);
   const ready = $derived(
@@ -75,6 +87,7 @@
       chosen.length > 0 && (edit !== null || name.trim() !== ""),
       folder !== "" && place !== null && !place.in_use && !tooSmall,
       [...password].length >= MIN_PASSWORD && confirm === password && keyStored,
+      true,
       true,
     ][step] && !busy,
   );
@@ -165,7 +178,7 @@
         show(e);
       }
       busy = false;
-    } else if (step < 3) {
+    } else if (step < LAST) {
       step++;
     } else {
       busy = true;
@@ -373,26 +386,29 @@
         </label>
       </div>
     </section>
+  {:else if step === 3}
+    <header>
+      <h1>{t.schedule.title}</h1>
+      <p>{t.schedule.intro}</p>
+    </header>
+    <ScheduleForm bind:options />
   {:else}
     <header>
       <h1>{w.summaryTitle}</h1>
       <p>{w.summaryIntro}</p>
     </header>
     <section class="card summary">
-      {#each [{ label: w.summary.files, value: `${name.trim()}, ${total ? bytes(total.bytes) : w.computing}`, detail: `${w.chosen(chosen.length)} : ${chosen.map(baseName).slice(0, 6).join(", ")}${chosen.length > 6 ? "…" : ""}`, to: 0 }, { label: w.summary.destination, value: disks.find((d) => d.mount === currentDisk) ? diskName(disks.find((d) => d.mount === currentDisk)!) : folder, detail: place?.folder ?? folder, to: 1 }, { label: w.summary.protection, value: w.protectionValue, detail: w.protectionDetail, to: 2 }, { label: w.summary.schedule, value: w.scheduleValue, detail: w.scheduleDetail, to: null }] as line (line.label)}
+      {#each [{ label: w.summary.files, value: `${name.trim()}, ${total ? bytes(total.bytes) : w.computing}`, detail: `${w.chosen(chosen.length)} : ${chosen.map(baseName).slice(0, 6).join(", ")}${chosen.length > 6 ? "…" : ""}`, to: 0 }, { label: w.summary.destination, value: disks.find((d) => d.mount === currentDisk) ? diskName(disks.find((d) => d.mount === currentDisk)!) : folder, detail: place?.folder ?? folder, to: 1 }, { label: w.summary.protection, value: w.protectionValue, detail: w.protectionDetail, to: 2 }, { label: w.summary.schedule, value: scheduleText(options.schedule), detail: options.schedule.every === "manual" ? "" : t.schedule.catchUp, to: 3 }, { label: w.summary.keep, value: t.schedule.keepShort[options.keep], detail: t.schedule.full[options.when_full], to: 3 }] as line (line.label)}
         <div class="line">
           <span class="what">{line.label}</span>
           <div class="grow"><strong>{line.value}</strong><span>{line.detail}</span></div>
-          {#if line.to !== null}
-            {const to = $derived(line.to)}
-            <button
-              type="button"
-              class="link"
-              aria-label="{t.ui.edit} : {line.label}"
-              disabled={busy}
-              onclick={() => goTo(to)}>{t.ui.edit}</button
-            >
-          {/if}
+          <button
+            type="button"
+            class="link"
+            aria-label="{t.ui.edit} : {line.label}"
+            disabled={busy}
+            onclick={() => goTo(line.to)}>{t.ui.edit}</button
+          >
         </div>
       {/each}
     </section>
@@ -405,7 +421,7 @@
 
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
   <footer>
-    <span aria-live="polite">{busy && !edit ? w.creating : edit ? "" : w.step(step + 1, 4)}</span>
+    <span aria-live="polite">{busy && !edit ? w.creating : edit ? "" : w.step(step + 1, LAST + 1)}</span>
     <div class="actions">
       {#if step > 0}
         <button type="button" class="secondary" disabled={busy} onclick={() => goTo(step - 1)}>
@@ -413,7 +429,7 @@
         </button>
       {/if}
       <button type="button" class="primary" disabled={!ready} onclick={() => void next()}>
-        {edit ? w.save : step === 3 ? w.create : t.ui.next}
+        {edit ? w.save : step === LAST ? w.create : t.ui.next}
       </button>
     </div>
   </footer>

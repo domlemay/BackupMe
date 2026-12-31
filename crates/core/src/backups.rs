@@ -498,6 +498,23 @@ impl Backups {
         Ok(self.vault(b.vault_path(), secret, true))
     }
 
+    /// Dossier des réglages de cette personne.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Redonne une clé à cet ordinateur si la sienne manque ou n'ouvre plus le
+    /// coffre, ouvert ici avec le mot de passe.
+    pub fn renew_key(&self, id: &str, vault: &Vault) -> Result<(), Error> {
+        match self.known_vault(id).and_then(|v| Ok(v.versions()?)) {
+            Err(Error::KeyMissing | Error::WrongPassword) => {
+                self.secrets.delete(id);
+                self.remember(&self.get(id)?, vault)
+            }
+            other => other.map(|_| ()),
+        }
+    }
+
     /// Clé de cet ordinateur, à confier au service.
     pub fn computer_key(&self, id: &str) -> Option<String> {
         self.secrets.get(id)

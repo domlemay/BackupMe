@@ -1,10 +1,11 @@
-import type { Failure } from "./api";
+import type { Failure, Schedule } from "./api";
 
 const fr = {
   ui: {
     backups: "Mes sauvegardes",
     restore: "Restaurer",
-    status: "État",
+    settings: "Réglages",
+    save: "Enregistrer",
     menu: "Menu principal",
     cancel: "Annuler",
     back: "Retour",
@@ -21,10 +22,16 @@ const fr = {
     empty: "Aucune sauvegarde pour l’instant",
     emptyHelp:
       "Choisissez les dossiers à protéger et un disque où les ranger. Quelques minutes suffisent pour tout préparer.",
-    manual: "Les sauvegardes se lancent à la main pour l’instant. L’horaire automatique arrive à la prochaine étape.",
     never: "Jamais lancée",
     running: (percent: string) => `En cours, ${percent}`,
     preparing: "Préparation…",
+    queued: "En attente d’un autre travail…",
+    next: (date: string) => `Prochaine : ${date}`,
+    retry: (date: string) => `Nouvel essai : ${date}`,
+    details: "Détails",
+    pausedAll: (date: string) => `Sauvegardes automatiques en pause jusqu’à ${date}`,
+    resume: "Reprendre maintenant",
+    byHand: "À la main seulement",
     done: (size: string, total: string) => `${size} sur ${total}`,
     run: "Sauvegarder maintenant",
     stop: "Arrêter",
@@ -48,10 +55,163 @@ const fr = {
     closeConfirm: "Arrêter et fermer",
     closeStay: "Continuer le travail",
   },
+  schedule: {
+    title: "Quand sauvegarder, et combien de temps garder ?",
+    intro: "L’ordinateur était éteint à l’heure prévue ? La sauvegarde se fait dès son retour.",
+    frequency: "Fréquence",
+    every: { hour: "Chaque heure", day: "Chaque jour", week: "Chaque semaine", month: "Chaque mois", manual: "À la main" },
+    time: "À quelle heure ?",
+    minute: "À quelle minute ?",
+    weekday: "Quel jour ?",
+    monthday: "Quel jour du mois ?",
+    lastDay: "Un mois plus court la fait à son dernier jour.",
+    keepTitle: "À chaque sauvegarde",
+    keep: {
+      history: "Garder les anciennes versions",
+      last: "Remplacer l’ancienne version",
+      all: "Garder toutes les versions",
+    },
+    keepHelp: {
+      history: "Seuls les changements sont copiés. On garde celles du dernier jour, puis 7 jours, 4 semaines et 12 mois.",
+      last: "Une seule version, la plus récente. L’ancienne est effacée une fois la nouvelle complète.",
+      all: "Rien n’est effacé. L’espace utilisé grandit sans limite.",
+    },
+    keepShort: {
+      history: "7 jours, 4 semaines et 12 mois",
+      last: "La dernière version seulement",
+      all: "Toutes les versions",
+    },
+    fullTitle: "Si l’espace manque",
+    full: { stop: "M’avertir et arrêter", make_room: "Effacer les plus vieilles versions" },
+    fullHelp: {
+      stop: "Rien n’est effacé sans vous.",
+      make_room: "En gardant toujours au moins les 5 plus récentes.",
+    },
+    reserve: "Réserver de l’espace sur ce disque",
+    reserveHelp: "BackupMe garde cette place de côté pour que rien d’autre ne la remplisse.",
+    reserveSize: "Espace réservé, en Go",
+    catchUp: "Rattrapage si l’ordinateur était éteint",
+    hourly: (minute: string) => `Chaque heure, à la minute ${minute}`,
+    daily: (time: string) => `Chaque jour à ${time}`,
+    weekly: (day: string, time: string) => `Chaque ${day} à ${time}`,
+    monthly: (day: string, time: string) => `Le ${day} de chaque mois à ${time}`,
+    manual: "À la main",
+  },
+  detail: {
+    back: "Mes sauvegardes",
+    recent: "Dernières sauvegardes",
+    date: "Date",
+    result: "Résultat",
+    changes: "Changements",
+    length: "Durée",
+    caught: "lancée à la main",
+    protection: "Vos fichiers",
+    versions: "Versions disponibles",
+    lastCheck: "Dernier contrôle du coffre",
+    notChecked: "Pas encore fait",
+    checkHelp: "Une fois par semaine, BackupMe relit une partie du coffre. Tout est relu en 12 semaines.",
+    destination: "Destination",
+    disconnected: "Disque introuvable",
+    schedule: "Horaire",
+    keep: "Conservation",
+    editFiles: "Modifier les fichiers",
+    editSchedule: "Modifier l’horaire",
+    pause: "Suspendre",
+    resume: "Reprendre",
+    paused: "Suspendue",
+    remove: "Retirer",
+    seeVersions: "Gérer les versions",
+    deleteVersion: "Supprimer",
+    deleteTitle: (date: string) => `Supprimer la version du ${date} ?`,
+    deleteHelp: "Elle disparaît pour de bon. Les autres versions restent intactes.",
+    deleteConfirm: "Supprimer la version",
+    whatToDo: "Quoi faire",
+    retry: "Réessayer maintenant",
+    freed: "J’ai libéré de l’espace, reprendre",
+  },
+  alerts: {
+    failed: "La dernière sauvegarde a échoué",
+    late: (days: number) => (days === 1 ? "Aucune réussite depuis 1 jour" : `Aucune réussite depuis ${days} jours`),
+    damaged: "Des données du coffre sont abîmées",
+    low_space: (free: string) => `Il reste seulement ${free} sur le disque`,
+    see: "Voir le problème",
+    protected: (n: number, of: number) =>
+      of === 1
+        ? n === 1
+          ? "Votre sauvegarde est sans problème"
+          : "Votre sauvegarde a un problème"
+        : `${n} sauvegardes sur ${of} sont sans problème`,
+    steps: {
+      vault_missing: [
+        "Rebranchez le disque de sauvegarde et vérifiez qu’il apparaît dans l’ordinateur.",
+        "Sous Windows, sa lettre a peut-être changé. Redonnez-lui la même.",
+      ],
+      space: [
+        "Libérez de l’espace sur le disque de sauvegarde.",
+        "Ou supprimez de vieilles versions, plus bas sur cette page.",
+        "Ou permettez à BackupMe d’effacer les plus vieilles, dans Modifier l’horaire.",
+      ],
+      sources_missing: ["Rebranchez le disque qui contient vos fichiers.", "Si vous les avez déplacés, choisissez-les de nouveau."],
+      key: ["Lancez la sauvegarde et entrez le mot de passe du coffre. Une seule fois suffit."],
+      damaged: [
+        "Ne supprimez rien. Les fichiers intacts restent récupérables.",
+        "Créez une nouvelle sauvegarde, sur un autre disque de préférence. Celui-ci est peut-être en fin de vie.",
+      ],
+      late: ["Vérifiez que l’ordinateur et le disque de sauvegarde sont allumés à l’heure prévue.", "Lancez la sauvegarde maintenant pour vérifier qu’elle réussit."],
+      other: ["Réessayez. Si l’erreur revient, notez le message affiché."],
+    },
+    safe: "Vos versions précédentes sont intactes, mais les changements faits depuis ne sont pas protégés.",
+  },
+  settings: {
+    title: "Réglages",
+    intro: "Ils s’appliquent à toutes vos sauvegardes.",
+    start: "Démarrage",
+    startWith: "Afficher l’icône de BackupMe à l’ouverture de session",
+    startWithHelp: "Les sauvegardes prévues se font même sans elle, et même si personne n’a ouvert de session.",
+    stay: "Rester actif quand la fenêtre est fermée",
+    stayHelp: "L’icône près de l’horloge montre que tout va bien, et les alertes continuent.",
+    speed: "Vitesse",
+    speeds: { quiet: "Discrète", normal: "Normale", max: "Maximale" },
+    speedHelp: {
+      quiet: "Laisse passer vos autres programmes en premier. Vous ne devriez rien sentir.",
+      normal: "Plus rapide, avec un léger effet possible sur les gros fichiers.",
+      max: "Termine le plus vite possible. À choisir quand vous n’utilisez pas l’ordinateur.",
+    },
+    limit: "Limite d’écriture, en Mo par seconde",
+    limitHelp: "0 pour aucune limite.",
+    battery: "Attendre quand l’ordinateur est sur batterie",
+    alerts: "Alertes",
+    late: "M’avertir si rien n’a réussi depuis",
+    days: (n: number) => (n === 1 ? "1 jour" : `${n} jours`),
+    low: "M’avertir quand il reste moins de",
+    free: (p: string) => `${p} d’espace libre`,
+    success: "Confirmer aussi les sauvegardes réussies",
+    open: "Fichiers ouverts",
+    openFiles: "Sauvegarder les fichiers ouverts, comme ceux d’Outlook",
+    openHelp:
+      "Vos sauvegardes tournent alors avec tous les droits de votre compte d’administrateur. Windows demandera votre accord. Un compte ordinaire ne peut pas s’en servir.",
+  },
+  service: {
+    missing: "Les sauvegardes automatiques sont arrêtées",
+    missingHelp:
+      "Il faut installer le service de BackupMe une fois. Votre ordinateur demandera l’accord d’un administrateur.",
+    outdated: "Le service doit être mis à jour",
+    outdatedHelp: "Il est d’une autre version que BackupMe. Votre ordinateur demandera l’accord d’un administrateur.",
+    install: "Installer le service",
+    update: "Mettre à jour le service",
+    uninstall: "Retirer le service",
+    uninstallTitle: "Retirer le service ?",
+    uninstallHelp: "Les sauvegardes automatiques s’arrêteront. Vos sauvegardes et leurs versions restent en place.",
+    working: "En attente de votre accord…",
+    diskAccess: "macOS protège certains dossiers",
+    diskAccessHelp:
+      "Dans la fenêtre des Réglages, ajoutez « backupme-service », montré dans le Finder, puis activez son interrupteur.",
+    diskAccessOpen: "Donner l’accès",
+  },
   wizard: {
     title: "Nouvelle sauvegarde",
     rail: "Étapes de création",
-    steps: ["Fichiers", "Destination", "Protection", "Résumé"],
+    steps: ["Fichiers", "Destination", "Protection", "Horaire", "Résumé"],
     step: (n: number, of: number) => `Étape ${n} sur ${of}`,
     filesTitle: "Que voulez-vous sauvegarder ?",
     filesIntro: "Donnez un nom à la sauvegarde, puis cochez les dossiers et les fichiers à protéger.",
@@ -123,13 +283,12 @@ const fr = {
       files: "Fichiers",
       destination: "Destination",
       protection: "Protection",
-      schedule: "Lancement",
+      schedule: "Horaire",
+      keep: "Conservation",
     },
     chosen: (n: number) => (n === 1 ? "1 élément coché" : `${n} éléments cochés`),
     protectionValue: "Coffre chiffré",
     protectionDetail: "Mot de passe choisi, clé de récupération rangée",
-    scheduleValue: "À la main",
-    scheduleDetail: "L’horaire automatique arrive à la prochaine étape",
     create: "Créer et sauvegarder maintenant",
     creating: "Création du coffre…",
   },
@@ -196,6 +355,9 @@ const fr = {
     vault_missing: "Coffre introuvable. Le disque est peut-être débranché.",
     disk_full: "Le disque est plein. Vos versions précédentes sont intactes.",
     cancelled: "Arrêté.",
+    invalid_schedule: "Cet horaire n’est pas valide.",
+    busy: "Un autre travail est déjà en cours. Attendez qu’il finisse.",
+    deferred: "Remise à plus tard : pause ou batterie.",
     not_found: "Cette sauvegarde n’est plus dans la liste.",
     other: "Une erreur est survenue.",
   },
@@ -248,7 +410,8 @@ const en: typeof fr = {
   ui: {
     backups: "My backups",
     restore: "Restore",
-    status: "Status",
+    settings: "Settings",
+    save: "Save",
     menu: "Main menu",
     cancel: "Cancel",
     back: "Back",
@@ -265,10 +428,16 @@ const en: typeof fr = {
     empty: "No backups yet",
     emptyHelp:
       "Choose the folders to protect and a disk to keep them on. It takes a few minutes to set up.",
-    manual: "For now, you start backups by hand. Automatic schedules come in the next step.",
     never: "Never run",
     running: (percent) => `Running, ${percent}`,
     preparing: "Preparing…",
+    queued: "Waiting for another job…",
+    next: (date) => `Next: ${date}`,
+    retry: (date) => `Next try: ${date}`,
+    details: "Details",
+    pausedAll: (date) => `Automatic backups paused until ${date}`,
+    resume: "Resume now",
+    byHand: "By hand only",
     done: (size, total) => `${size} of ${total}`,
     run: "Back up now",
     stop: "Stop",
@@ -291,10 +460,162 @@ const en: typeof fr = {
     closeConfirm: "Stop and close",
     closeStay: "Keep working",
   },
+  schedule: {
+    title: "When to back up, and how long to keep it?",
+    intro: "Was the computer off at the planned time? The backup runs as soon as it is back.",
+    frequency: "Frequency",
+    every: { hour: "Every hour", day: "Every day", week: "Every week", month: "Every month", manual: "By hand" },
+    time: "At what time?",
+    minute: "At what minute?",
+    weekday: "Which day?",
+    monthday: "Which day of the month?",
+    lastDay: "A shorter month runs it on its last day.",
+    keepTitle: "At each backup",
+    keep: {
+      history: "Keep earlier versions",
+      last: "Replace the earlier version",
+      all: "Keep every version",
+    },
+    keepHelp: {
+      history: "Only changes are copied. Versions from the last day are kept, then 7 days, 4 weeks and 12 months.",
+      last: "A single version, the latest. The earlier one is deleted once the new one is complete.",
+      all: "Nothing is deleted. The space used grows without limit.",
+    },
+    keepShort: {
+      history: "7 days, 4 weeks and 12 months",
+      last: "The latest version only",
+      all: "Every version",
+    },
+    fullTitle: "If space runs out",
+    full: { stop: "Warn me and stop", make_room: "Delete the oldest versions" },
+    fullHelp: {
+      stop: "Nothing is deleted without you.",
+      make_room: "Always keeping at least the 5 latest.",
+    },
+    reserve: "Reserve space on this disk",
+    reserveHelp: "BackupMe sets this space aside so nothing else can fill it.",
+    reserveSize: "Reserved space, in GB",
+    catchUp: "Catches up if the computer was off",
+    hourly: (minute) => `Every hour, at minute ${minute}`,
+    daily: (time) => `Every day at ${time}`,
+    weekly: (day, time) => `Every ${day} at ${time}`,
+    monthly: (day, time) => `On day ${day} of every month at ${time}`,
+    manual: "By hand",
+  },
+  detail: {
+    back: "My backups",
+    recent: "Latest backups",
+    date: "Date",
+    result: "Result",
+    changes: "Changes",
+    length: "Duration",
+    caught: "started by hand",
+    protection: "Your files",
+    versions: "Available versions",
+    lastCheck: "Last vault check",
+    notChecked: "Not done yet",
+    checkHelp: "Once a week, BackupMe reads back part of the vault. All of it is read within 12 weeks.",
+    destination: "Destination",
+    disconnected: "Disk not found",
+    schedule: "Schedule",
+    keep: "Versions kept",
+    editFiles: "Change files",
+    editSchedule: "Change schedule",
+    pause: "Suspend",
+    resume: "Resume",
+    paused: "Suspended",
+    remove: "Remove",
+    seeVersions: "Manage versions",
+    deleteVersion: "Delete",
+    deleteTitle: (date) => `Delete the version of ${date}?`,
+    deleteHelp: "It is gone for good. The other versions stay intact.",
+    deleteConfirm: "Delete the version",
+    whatToDo: "What to do",
+    retry: "Try again now",
+    freed: "I freed up space, resume",
+  },
+  alerts: {
+    failed: "The last backup failed",
+    late: (days) => (days === 1 ? "No success for 1 day" : `No success for ${days} days`),
+    damaged: "Some data in the vault is damaged",
+    low_space: (free) => `Only ${free} left on the disk`,
+    see: "See the problem",
+    protected: (n, of) =>
+      of === 1
+        ? n === 1
+          ? "Your backup has no problem"
+          : "Your backup has a problem"
+        : `${n} of ${of} backups have no problem`,
+    steps: {
+      vault_missing: [
+        "Plug the backup disk back in and check that the computer sees it.",
+        "On Windows, its letter may have changed. Give it the same one again.",
+      ],
+      space: [
+        "Free up space on the backup disk.",
+        "Or delete old versions, lower on this page.",
+        "Or let BackupMe delete the oldest ones, in Change schedule.",
+      ],
+      sources_missing: ["Plug in the disk that holds your files.", "If you moved them, choose them again."],
+      key: ["Start the backup and enter the vault password. Once is enough."],
+      damaged: [
+        "Do not delete anything. Intact files can still be restored.",
+        "Create a new backup, preferably on another disk. This one may be failing.",
+      ],
+      late: ["Check that the computer and the backup disk are on at the planned time.", "Start the backup now to check that it succeeds."],
+      other: ["Try again. If the error comes back, write down the message shown."],
+    },
+    safe: "Your earlier versions are intact, but changes made since then are not protected.",
+  },
+  settings: {
+    title: "Settings",
+    intro: "They apply to all your backups.",
+    start: "Startup",
+    startWith: "Show the BackupMe icon when you sign in",
+    startWithHelp: "Planned backups run even without it, and even when nobody is signed in.",
+    stay: "Stay active when the window is closed",
+    stayHelp: "The icon near the clock shows that all is well, and alerts keep coming.",
+    speed: "Speed",
+    speeds: { quiet: "Quiet", normal: "Normal", max: "Maximum" },
+    speedHelp: {
+      quiet: "Lets your other programs go first. You should not notice anything.",
+      normal: "Faster, with a slight effect possible on large files.",
+      max: "Finishes as fast as possible. Best when you are not using the computer.",
+    },
+    limit: "Write limit, in MB per second",
+    limitHelp: "0 for no limit.",
+    battery: "Wait when the computer is on battery",
+    alerts: "Alerts",
+    late: "Warn me if nothing has succeeded for",
+    days: (n) => (n === 1 ? "1 day" : `${n} days`),
+    low: "Warn me when less than this is left",
+    free: (p) => `${p} free space`,
+    success: "Also confirm successful backups",
+    open: "Open files",
+    openFiles: "Back up files that are open, such as Outlook’s",
+    openHelp:
+      "Your backups then run with all the rights of your administrator account. Windows will ask for your approval. A standard account cannot use this.",
+  },
+  service: {
+    missing: "Automatic backups are stopped",
+    missingHelp: "The BackupMe service must be installed once. Your computer will ask for an administrator’s approval.",
+    outdated: "The service needs an update",
+    outdatedHelp: "Its version differs from BackupMe’s. Your computer will ask for an administrator’s approval.",
+    install: "Install the service",
+    update: "Update the service",
+    uninstall: "Remove the service",
+    uninstallTitle: "Remove the service?",
+    uninstallHelp: "Automatic backups will stop. Your backups and their versions stay in place.",
+    working: "Waiting for your approval…",
+    diskAccess: "macOS protects some folders",
+    diskAccessHelp:
+      "In the Settings window, add “backupme-service”, shown in the Finder, then turn on its switch.",
+    diskAccessOpen: "Give access",
+  },
   wizard: {
     title: "New backup",
     rail: "Setup steps",
-    steps: ["Files", "Destination", "Protection", "Summary"],
+    steps: ["Files", "Destination", "Protection", "Schedule", "Summary"],
     step: (n, of) => `Step ${n} of ${of}`,
     filesTitle: "What do you want to back up?",
     filesIntro: "Name the backup, then check the folders and files to protect.",
@@ -364,13 +685,12 @@ const en: typeof fr = {
       files: "Files",
       destination: "Destination",
       protection: "Protection",
-      schedule: "Start",
+      schedule: "Schedule",
+      keep: "Versions kept",
     },
     chosen: (n) => (n === 1 ? "1 item checked" : `${n} items checked`),
     protectionValue: "Encrypted vault",
     protectionDetail: "Password chosen, recovery key stored",
-    scheduleValue: "By hand",
-    scheduleDetail: "Automatic schedules come in the next step",
     create: "Create and back up now",
     creating: "Creating the vault…",
   },
@@ -434,6 +754,9 @@ const en: typeof fr = {
     vault_missing: "Vault not found. The disk may be unplugged.",
     disk_full: "The disk is full. Your earlier versions are intact.",
     cancelled: "Stopped.",
+    invalid_schedule: "This schedule is not valid.",
+    busy: "Another job is already running. Wait for it to finish.",
+    deferred: "Put off: paused or on battery.",
     not_found: "This backup is no longer in the list.",
     other: "Something went wrong.",
   },
@@ -506,6 +829,38 @@ export const percent = (n: number): string =>
 
 export function when(iso: string): string {
   return new Date(iso).toLocaleString(locale, { dateStyle: "long", timeStyle: "short" });
+}
+
+const clock = (d: Date): string => {
+  if (locale === "en") return d.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" });
+  const m = d.getMinutes();
+  return `${d.getHours()} h${m ? ` ${String(m).padStart(2, "0")}` : ""}`;
+};
+
+/** Date proche : « aujourd’hui à 20 h », « demain à 8 h ». */
+export function soon(iso: string): string {
+  const d = new Date(iso);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(d) - start(new Date())) / 86_400_000);
+  const day =
+    Math.abs(days) <= 1
+      ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(days, "day")
+      : d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
+  return `${day} ${locale === "fr" ? "à" : "at"} ${clock(d)}`;
+}
+
+/** Jour de la semaine, de 1 (lundi) à 7. Le 1er janvier 2024 était un lundi. */
+export const weekday = (n: number): string =>
+  new Date(2024, 0, n).toLocaleDateString(locale, { weekday: "long" });
+
+export function scheduleText(s: Schedule): string {
+  if (s.every === "manual") return t.schedule.manual;
+  if (s.every === "hour") return t.schedule.hourly(String(s.minute).padStart(2, "0"));
+  const time = clock(new Date(2024, 0, 1, s.hour, s.minute));
+  if (s.every === "day") return t.schedule.daily(time);
+  if (s.every === "week") return t.schedule.weekly(weekday(s.weekday), time);
+  const day = locale === "fr" && s.day === 1 ? "1er" : String(s.day);
+  return t.schedule.monthly(day, time);
 }
 
 /** Date locale pour un nom de fichier. */

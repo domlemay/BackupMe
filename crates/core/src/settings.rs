@@ -54,6 +54,9 @@ pub struct Preferences {
     pub notify_success: bool,
     /// Garder l'icône près de l'horloge quand la fenêtre se ferme.
     pub stay_active: bool,
+    /// Lancer l'icône à l'ouverture de session. Le service, lui, part toujours
+    /// avec l'ordinateur.
+    pub start_with_session: bool,
     /// Pause demandée depuis le menu près de l'horloge.
     pub paused_until: Option<jiff::Timestamp>,
 }
@@ -68,6 +71,7 @@ impl Default for Preferences {
             low_space: 10,
             notify_success: false,
             stay_active: true,
+            start_with_session: true,
             paused_until: None,
         }
     }
