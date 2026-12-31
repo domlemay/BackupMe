@@ -11,8 +11,11 @@ if [ "${1:-}" = "retirer" ]; then
   exit
 fi
 
+if [ ! -f restic ] && [ -f restic.bz2 ]; then bunzip2 -k restic.bz2 || exit 1; fi
 xattr -d com.apple.quarantine "$SERVICE" ./restic 2>/dev/null
 chmod +x "$SERVICE" ./restic
+# Un Mac Apple Silicon refuse tout programme sans signature, même locale.
+codesign --verify "$SERVICE" 2>/dev/null || codesign --force --sign - "$SERVICE" || exit 1
 
 if ! "$SERVICE" status >/dev/null 2>&1; then
   echo "Installation du service. Votre mot de passe de Mac est demandé."
