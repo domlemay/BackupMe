@@ -62,7 +62,6 @@ fn other(message: impl Into<String>) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read, Write};
 
     #[test]
     fn protected_secrets_come_back() {
@@ -75,6 +74,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_worker_talks_and_dies() {
+        use std::io::{Read, Write};
         let me = current().unwrap();
         let mut w = spawn(&me, "/bin/cat".as_ref(), &[], false).unwrap();
         w.input.as_mut().unwrap().write_all(b"bonjour").unwrap();

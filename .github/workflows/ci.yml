@@ -37,7 +37,7 @@ jobs:
         run: |
           export BACKUPME_RESTIC="$PWD/vendor/restic/restic${{ runner.os == 'Windows' && '.exe' || '' }}"
           cargo test --locked -- --include-ignored
-      - run: cargo build --locked --release
+      - run: cargo build --locked --release --bins --examples
       - name: Installer le service
         run: |
           cp vendor/restic/restic* target/release/
@@ -48,6 +48,45 @@ jobs:
           target/release/backupme-service status
           target/release/backupme-service selftest
           target/release/backupme-service access
+      - name: Sauvegarder avec les droits de chaque personne (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          export BACKUPME_RESTIC="$PWD/vendor/restic/restic"
+          mkdir -p ~/essai/moi
+          echo secret > ~/essai/moi/interdit.txt
+          sudo chown root ~/essai/moi/interdit.txt
+          sudo chmod 600 ~/essai/moi/interdit.txt
+          target/release/examples/parcours ~/essai --garder | tee id.txt
+          cp target/release/examples/parcours /tmp/parcours
+          cd /tmp && sudo -u nobody /tmp/parcours --autre "$(cat "$OLDPWD/id.txt")"
+      - name: Sauvegarder avec les droits de chaque personne (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:BACKUPME_RESTIC = "$PWD\vendor\restic\restic.exe"
+          $essai = "$PWD\target\release\examples\parcours.exe"
+          mkdir $env:USERPROFILE\essai\moi, $env:USERPROFILE\ouvert | Out-Null
+          Set-Content $env:USERPROFILE\essai\moi\interdit.txt secret
+          icacls $env:USERPROFILE\essai\moi\interdit.txt /inheritance:r /grant:r '*S-1-5-18:F'
+          $id = & $essai $env:USERPROFILE\essai --garder
+          & $essai $env:USERPROFILE\ouvert --ouvert
+
+          # Une personne sans droits d'administrateur et sans session ouverte.
+          $mot = "Essai-$([guid]::NewGuid())"
+          net user essai2 $mot /add | Out-Null
+          mkdir C:\essai2 | Out-Null
+          Copy-Item $essai, $env:BACKUPME_RESTIC C:\essai2
+          mkdir C:\essai2\dossier | Out-Null
+          icacls C:\essai2 /grant 'essai2:(OI)(CI)F' | Out-Null
+          $env:BACKUPME_RESTIC = 'C:\essai2\restic.exe'
+          $qui = [pscredential]::new('essai2', (ConvertTo-SecureString $mot -AsPlainText -Force))
+          foreach ($a in "--autre $id", 'C:\essai2\dossier') {
+            $p = Start-Process C:\essai2\parcours.exe $a -Credential $qui -WorkingDirectory C:\essai2 -Wait -PassThru -RedirectStandardOutput C:\essai2\out.txt -RedirectStandardError C:\essai2\err.txt
+            Get-Content C:\essai2\out.txt, C:\essai2\err.txt
+            if ($p.ExitCode) { throw "essai2 $a : $($p.ExitCode)" }
+          }
       - name: Réinstaller par-dessus, puis retirer
         run: |
           S="${{ runner.os != 'Windows' && 'sudo' || '' }}"
