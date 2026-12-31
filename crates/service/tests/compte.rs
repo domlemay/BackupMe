@@ -153,6 +153,18 @@ fn a_backup_lives_on_a_server() {
         assert_eq!(found, ["première"], "{}", folder.display());
     }
 
+    // Le dossier au-dessus suffit s'il ne contient qu'une sauvegarde.
+    theirs
+        .open_folder(Path::new("copies"), Some(from(word)), PASSWORD)
+        .unwrap();
+    link.create_folders(&format!("{home}/copies/Autre/coffre/keys"))
+        .unwrap();
+    link.write(&format!("{home}/copies/Autre/coffre/config"), b"x")
+        .unwrap();
+    let r = theirs.open_folder(Path::new("copies"), Some(from(word)), PASSWORD);
+    let names = vec!["Autre".to_owned(), "Projets clients".to_owned()];
+    assert_eq!(r.unwrap_err(), Error::SeveralVaults { names });
+
     // Le serveur a oublié cet ordinateur : le mot de passe rétablit l'accès.
     link.write(&keys_file, &keys_before).unwrap();
     let r = mine.run(&b.id, Launch::default(), &GO, &mut |_| {});

@@ -3,6 +3,7 @@
   import {
     api,
     failure,
+    type Account,
     type Backup,
     type Cloud,
     type Destination,
@@ -19,7 +20,7 @@
   import PlacePicker from "../parts/PlacePicker.svelte";
   import ScheduleForm from "../parts/ScheduleForm.svelte";
   import Tree from "../parts/Tree.svelte";
-  import { diskName } from "../places";
+  import { diskName, placeName } from "../places";
   import { baseName, join, sources, type Rules } from "../rules";
   import { Sizes } from "../sizes.svelte";
 
@@ -58,6 +59,8 @@
   let total = $state.raw<Size | null>(null);
 
   let folder = $state("");
+  let remote = $state(false);
+  let account = $state.raw<Account | null>(null);
   let place = $state.raw<Destination | null>(null);
 
   let password = $state("");
@@ -83,13 +86,13 @@
       .map((l) => l.trim())
       .filter(Boolean),
   });
-  const draft = $derived<NewBackup>({ name: name.trim(), selection, destination: folder, options });
+  const draft = $derived<NewBackup>({ name: name.trim(), selection, destination: account?.folder ?? folder, server: account?.server ?? null, options });
   const tooSmall = $derived(!!total && place?.free != null && total.bytes > place.free);
   const mismatch = $derived(confirm !== "" && confirm !== password);
   const ready = $derived(
     [
       chosen.length > 0 && (edit !== null || name.trim() !== ""),
-      folder !== "" && place !== null && !place.in_use && !tooSmall,
+      (remote ? account !== null : folder !== "") && place !== null && !place.in_use && !tooSmall,
       [...password].length >= MIN_PASSWORD && confirm === password && keyStored,
       true,
       true,
@@ -140,16 +143,24 @@
   });
 
   $effect(() => {
-    if (step !== 1 || !folder) return;
+    if (step !== 1) return;
     const d = draft;
+    const word = account?.password ?? "";
     place = null;
+    if (remote ? !account : !folder) return;
+    error = "";
     const timer = setTimeout(() => {
       api
-        .destination(d)
+        .destination(d, word)
         .then((p) => {
           if (d === draft) place = p;
         })
-        .catch(show);
+        .catch((e: unknown) => {
+          if (d !== draft) return;
+          show(e);
+          // Le formulaire revient, pour corriger sans insister auprès du serveur.
+          account = null;
+        });
     }, 200);
     return () => clearTimeout(timer);
   });
@@ -176,8 +187,9 @@
     } else {
       busy = true;
       try {
-        const made = await api.create(draft, password, key);
+        const made = await api.create(draft, password, key, account?.password ?? "");
         password = confirm = "";
+        account = null;
         oncreated(made.id);
       } catch (e) {
         show(e);
@@ -297,7 +309,8 @@
       <p>{w.destinationIntro}</p>
     </header>
     <section class="panel">
-      <PlacePicker bind:folder {disks} {clouds} />
+      <PlacePicker bind:folder bind:remote bind:account servers {disks} {clouds} />
+      {#if account && !place && !error}<p aria-live="polite">{t.server.connecting}</p>{/if}
       {#if place?.free != null && place.total}
         <div class="space">
           <strong>{w.freeOf(bytes(place.free), bytes(place.total))}</strong>
@@ -310,7 +323,7 @@
       {:else if tooSmall}
         <p class="notice" role="alert"><Icon name="warn" />{w.tooSmall}</p>
       {:else if place}
-        <p>{w.createdIn(place.folder)}</p>
+        <p>{w.createdIn(placeName({ folder: place.folder, server: account?.server ?? null }))}</p>
       {/if}
       {#if place?.same_disk}
         <p class="notice"><Icon name="warn" />{w.sameDisk}</p>
@@ -367,14 +380,14 @@
       <h1>{t.schedule.title}</h1>
       <p>{t.schedule.intro}</p>
     </header>
-    <ScheduleForm bind:options />
+    <ScheduleForm bind:options remote={!!account} />
   {:else}
     <header>
       <h1>{w.summaryTitle}</h1>
       <p>{w.summaryIntro}</p>
     </header>
     <section class="card summary">
-      {#each [{ label: w.summary.files, value: `${name.trim()}, ${total ? bytes(total.bytes) : w.computing}`, detail: `${w.chosen(chosen.length)} : ${chosen.map(baseName).slice(0, 6).join(", ")}${chosen.length > 6 ? "…" : ""}`, to: 0 }, { label: w.summary.destination, value: clouds.find((c) => folder.startsWith(c.path))?.name ?? (disks.find((d) => d.mount === currentDisk) ? diskName(disks.find((d) => d.mount === currentDisk)!) : folder), detail: place?.folder ?? folder, to: 1 }, { label: w.summary.protection, value: w.protectionValue, detail: w.protectionDetail, to: 2 }, { label: w.summary.schedule, value: scheduleText(options.schedule), detail: options.schedule.every === "manual" ? "" : t.schedule.catchUp, to: 3 }, { label: w.summary.keep, value: t.schedule.keepShort[options.keep], detail: `${t.schedule.fullTitle} : ${t.schedule.full[options.when_full]}`, to: 3 }] as line (line.label)}
+      {#each [{ label: w.summary.files, value: `${name.trim()}, ${total ? bytes(total.bytes) : w.computing}`, detail: `${w.chosen(chosen.length)} : ${chosen.map(baseName).slice(0, 6).join(", ")}${chosen.length > 6 ? "…" : ""}`, to: 0 }, { label: w.summary.destination, value: account?.server.host ?? clouds.find((c) => folder.startsWith(c.path))?.name ?? (disks.find((d) => d.mount === currentDisk) ? diskName(disks.find((d) => d.mount === currentDisk)!) : folder), detail: place?.folder ?? folder, to: 1 }, { label: w.summary.protection, value: w.protectionValue, detail: w.protectionDetail, to: 2 }, { label: w.summary.schedule, value: scheduleText(options.schedule), detail: options.schedule.every === "manual" ? "" : t.schedule.catchUp, to: 3 }, { label: w.summary.keep, value: t.schedule.keepShort[options.keep], detail: `${t.schedule.fullTitle} : ${t.schedule.full[options.when_full]}`, to: 3 }] as line (line.label)}
         <div class="line">
           <span class="what">{line.label}</span>
           <div class="grow"><strong>{line.value}</strong><span>{line.detail}</span></div>
@@ -390,7 +403,7 @@
     </section>
     {#if place?.same_disk}
       <p class="notice"><Icon name="warn" />{w.sameDisk}</p>
-    {:else}
+    {:else if place?.free != null}
       <p class="good strong"><Icon name="check" />{w.enough}</p>
     {/if}
   {/if}

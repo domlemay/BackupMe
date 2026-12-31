@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { placeName } from "../places";
   import { api, type Alert, type Run } from "../api";
   import { bytes, errorText, number, soon, t, when } from "../i18n";
   import { job } from "../job.svelte";
@@ -78,7 +79,7 @@
           <span class="kind"><Icon name="disk" size={24} /></span>
           <div class="grow">
             <h2><button type="button" class="title" onclick={() => ondetail(b.id)}>{b.name}</button></h2>
-            <p class="path">{b.folder}</p>
+            <p class="path">{placeName(b)}</p>
           </div>
           {#if b.runs.length}
             <div class="runs" role="img" aria-label={t.home.lastRuns}>

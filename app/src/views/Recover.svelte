@@ -3,6 +3,7 @@
   import {
     api,
     failure,
+    type Account,
     type Backup,
     type Item,
     type Place,
@@ -17,10 +18,13 @@
   import Box from "../parts/Box.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Icon from "../parts/Icon.svelte";
+  import ServerForm from "../parts/ServerForm.svelte";
+  import { placeName } from "../places";
 
   let { id }: { id: string | null } = $props();
   const r = t.recover;
   const OTHER = "other";
+  const SERVER = "server";
 
   let backups = $state.raw<Backup[]>([]);
   let choice = $state("");
@@ -36,10 +40,16 @@
   let otherFolder = $state<string | null>(null);
   let asking = $state<
     | { kind: "unlock"; id: string }
-    | { kind: "open"; folder: string }
+    | { kind: "open"; folder: string; account: Account | null }
     | { kind: "restore"; items: string[]; place: Place }
     | null
   >(null);
+  /** Formulaire du serveur ouvert, puis compte accepté. */
+  let onServer = $state(false);
+  let account = $state.raw<Account | null>(null);
+  $effect(() => {
+    if (account) asking = { kind: "open", folder: account.folder, account };
+  });
   let confirming = $state.raw<string[] | null>(null);
 
   const running = $derived(job.id === "restore");
@@ -94,13 +104,16 @@
   }
 
   async function select(value: string): Promise<void> {
+    onServer = value === SERVER;
+    account = null;
+    if (onServer) return;
     if (value !== OTHER) {
       otherFolder = null;
       show({ kind: "known", id: value });
       return;
     }
     const folder = await api.pickFolder();
-    if (folder) asking = { kind: "open", folder };
+    if (folder) asking = { kind: "open", folder, account: null };
     // Sans dossier choisi, la liste revient à ce qui est affiché.
     else choice = source?.kind === "known" ? source.id : otherFolder ? OTHER : "";
   }
@@ -151,8 +164,10 @@
       await api.openVault(password, a.id, null);
       show({ kind: "known", id: a.id });
     } else {
-      await api.openVault(password, null, a.folder);
-      otherFolder = a.folder;
+      await api.openVault(password, null, a.folder, a.account);
+      otherFolder = placeName({ folder: a.folder, server: a.account?.server ?? null });
+      onServer = false;
+      account = null;
       choice = OTHER;
       show({ kind: "opened" });
     }
@@ -161,7 +176,8 @@
 
   function dismiss(): void {
     if (asking?.kind === "open") {
-      choice = source?.kind === "known" ? source.id : otherFolder ? OTHER : "";
+      account = null;
+      if (!onServer) choice = source?.kind === "known" ? source.id : otherFolder ? OTHER : "";
     }
     asking = null;
   }
@@ -198,6 +214,7 @@
     >
       {#each backups as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
       <option value={OTHER}>{otherFolder ?? r.openOther}</option>
+      <option value={SERVER}>{r.openServer}</option>
     </select>
   </label>
 {:else}
@@ -211,13 +228,24 @@
       disabled={running}
       onclick={() => void select(OTHER)}>{r.openOther}</button
     >
+    <button
+      type="button"
+      class="secondary"
+      disabled={running}
+      onclick={() => void select(SERVER)}>{r.openServer}</button
+    >
   </div>
 {/if}
+{#if onServer}
+  <section class="panel">
+    <ServerForm bind:account help={t.server.openHelp} />
+  </section>
+{/if}
 
-{#if source && !versions && !error && !asking}<p aria-live="polite">{t.ui.loading}</p>{/if}
-{#if versions && !versions.length}<p>{r.noVersion}</p>{/if}
+{#if !onServer && source && !versions && !error && !asking}<p aria-live="polite">{t.ui.loading}</p>{/if}
+{#if !onServer && versions && !versions.length}<p>{r.noVersion}</p>{/if}
 
-{#if versions?.length && version}
+{#if !onServer && versions?.length && version}
   <div class="columns">
     <section class="versions" aria-label={r.versions}>
       <h2>{r.versions}</h2>
@@ -320,7 +348,7 @@
   </div>
 {/if}
 
-{#if versions?.length}
+{#if !onServer && versions?.length}
   <footer>
     {#if running}
       <div class="grow">
@@ -373,7 +401,7 @@
 {#if asking}
   <AskPassword
     title={askTitle}
-    help={asking.kind === "open" ? asking.folder : asking.kind === "unlock" ? t.ask.keyMissing : ""}
+    help={asking.kind === "open" ? placeName({ folder: asking.folder, server: asking.account?.server ?? null }) : asking.kind === "unlock" ? t.ask.keyMissing : ""}
     onclose={dismiss}
     onsubmit={answer}
   />

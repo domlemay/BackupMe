@@ -82,6 +82,10 @@ pub enum Error {
     InvalidSchedule,
     /// Un autre travail est en cours pour cette personne.
     Busy,
+    /// Ce dossier réunit plusieurs sauvegardes.
+    SeveralVaults {
+        names: Vec<String>,
+    },
     /// Serveur injoignable, ou connexion coupée.
     ServerUnreachable {
         detail: String,
@@ -884,7 +888,19 @@ impl Backups {
         } else if holds_vault(&at)? {
             at.path()
         } else {
-            return Err(Error::VaultMissing);
+            // Un dossier au-dessus : souvent celui qui réunit les sauvegardes.
+            let mut inside = Vec::new();
+            for c in at.children()?.into_iter().filter(|c| c.folder) {
+                if is_vault(&at.join(&c.name))? {
+                    inside.push(c.name);
+                }
+            }
+            inside.sort();
+            match &inside[..] {
+                [] => return Err(Error::VaultMissing),
+                [one] => at.join(one).join(VAULT_FOLDER).path(),
+                _ => return Err(Error::SeveralVaults { names: inside }),
+            }
         };
         if typed.is_empty() || typed.contains('\0') {
             return Err(Error::WrongPassword);
