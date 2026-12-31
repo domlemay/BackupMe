@@ -11,6 +11,7 @@ workspace = true
 backupme-account = { path = "../account" }
 dunce = "1.0.5"
 fs4 = "1.1.1"
+futures = "0.3.34"
 getrandom = "0.4.4"
 interprocess = "2.4.11"
 jiff = { version = "1.1.1", features = ["serde"] }

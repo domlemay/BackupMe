@@ -316,6 +316,7 @@ dependencies = [
  "backupme-account",
  "dunce",
  "fs4",
+ "futures",
  "getrandom 0.4.4",
  "interprocess",
  "jiff",

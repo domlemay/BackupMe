@@ -3,15 +3,17 @@
 
 use crate::{
     backups::{
-        floor, folder_name, is_vault, random_hex, Backup, Backups, Error, README, VAULT_FOLDER,
+        folder_name, is_vault, margin, random_hex, unwritable, Backup, Backups, Error, README,
+        VAULT_FOLDER,
     },
     disks,
     journal::{self, Action, Entry},
     mirror,
+    server::Server,
+    spot::{check_plugged, Spot},
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs,
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
@@ -36,6 +38,9 @@ pub struct Copy {
     pub id: String,
     /// Dossier créé pour cette copie.
     pub folder: PathBuf,
+    /// Serveur où se trouve ce dossier, sinon un disque.
+    #[serde(default)]
+    pub server: Option<Server>,
     pub when: When,
     /// Dernière copie réussie.
     #[serde(default)]
@@ -47,54 +52,47 @@ pub struct Copy {
 
 /// Un coffre et son mode d'emploi, dans `folder`.
 fn write_copy(
-    b: &Backup,
-    folder: &Path,
+    from: &Spot,
+    folder: &Spot,
     cancel: &AtomicBool,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<u64, Error> {
     let to = folder.join(VAULT_FOLDER);
-    let required = mirror::needed(&b.vault_path(), &to)?.saturating_add(floor(folder));
-    if let Ok(free) = fs4::available_space(folder) {
-        if required > free {
-            return Err(Error::NotEnoughSpace { required, free });
-        }
-    }
-    let done = mirror::mirror(&b.vault_path(), &to, cancel, on_progress)?;
-    fs::write(folder.join("LISEZ-MOI.txt"), README)?;
+    let enough = |needed: u64| match folder.room() {
+        Some(r) if needed.saturating_add(margin(r.total)) > r.free => Err(Error::NotEnoughSpace {
+            required: needed.saturating_add(margin(r.total)),
+            free: r.free,
+        }),
+        _ => Ok(()),
+    };
+    to.create_folder()?;
+    let vault = from.join(VAULT_FOLDER);
+    let done = mirror::mirror(&vault, &to, &enough, cancel, on_progress)?;
+    folder.join("LISEZ-MOI.txt").write(README.as_bytes())?;
     Ok(done.bytes)
 }
 
-/// Copie de ce coffre-ci, et non d'un autre.
-fn is_copy_of(b: &Backup, folder: &Path) -> bool {
-    let config = |vault: PathBuf| fs::read(vault.join("config")).ok();
-    let mine = config(b.vault_path());
-    mine.is_some() && mine == config(folder.join(VAULT_FOLDER))
+/// `folder` contient une copie du coffre de `main`, et non d'un autre.
+fn is_copy_of(main: &Spot, folder: &Spot) -> Result<bool, Error> {
+    let config = |s: &Spot| s.join(VAULT_FOLDER).join("config").read();
+    let mine = config(main)?;
+    Ok(mine.is_some() && mine == config(folder)?)
 }
 
-/// Le dossier existe, ou au moins celui qui le contient. Plus haut, ce serait
-/// l'emplacement vide d'un disque débranché.
-fn check_plugged(folder: &Path) -> std::io::Result<()> {
-    match folder.parent() {
-        Some(up) if !folder.exists() => fs::metadata(up).map(drop),
-        _ => fs::metadata(folder).map(drop),
-    }
-}
-
-fn is_free(folder: &Path) -> bool {
-    fs::read_dir(folder).map_or(true, |mut d| d.next().is_none())
+fn is_free(folder: &Spot) -> Result<bool, Error> {
+    Ok(folder.children()?.is_empty())
 }
 
 /// Mois des copies complètes, du plus vieux au plus récent.
-fn months(b: &Backup, folder: &Path) -> Vec<String> {
-    let mut all: Vec<String> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| is_month(n) && is_copy_of(b, &folder.join(n)))
-        .collect();
+fn months(main: &Spot, folder: &Spot) -> Result<Vec<String>, Error> {
+    let mut all = Vec::new();
+    for c in folder.children()? {
+        if is_month(&c.name) && is_copy_of(main, &folder.join(&c.name))? {
+            all.push(c.name);
+        }
+    }
     all.sort();
-    all
+    Ok(all)
 }
 
 fn is_month(name: &str) -> bool {
@@ -110,48 +108,97 @@ fn is_month(name: &str) -> bool {
 
 impl Backups {
     /// Ajoute un endroit de copie, dans un sous-dossier de `parent`.
-    pub fn add_copy(&self, id: &str, parent: &Path, when: When) -> Result<Copy, Error> {
+    pub fn add_copy(
+        &self,
+        id: &str,
+        parent: &Path,
+        server: Option<Server>,
+        server_password: &str,
+        when: When,
+    ) -> Result<Copy, Error> {
         let b = self.get(id)?;
         if matches!(when, When::Month { keep } if keep == 0 || keep > MAX_MONTHS) {
             return Err(Error::InvalidSchedule);
         }
-        let unwritable = |e: std::io::Error| Error::DestinationUnwritable {
-            detail: e.to_string(),
+        if let Some(s) = &server {
+            self.introduce(id, s, server_password)?;
+        }
+        let added = self.add_copy_to(&b, parent, &server, when);
+        if added.is_err() {
+            self.leave(&b, &server);
+        }
+        added
+    }
+
+    /// Le serveur oublie cet ordinateur, sauf si `b` l'utilise encore.
+    fn leave(&self, b: &Backup, server: &Option<Server>) {
+        let mut used = b.copies.iter().map(|c| &c.server).chain([&b.server]);
+        let account =
+            |s: &Option<Server>| s.as_ref().map(|s| (s.host.clone(), s.port, s.user.clone()));
+        if !used.any(|s| account(s) == account(server)) {
+            self.part_from(&b.id, server);
+        }
+    }
+
+    fn add_copy_to(
+        &self,
+        b: &Backup,
+        parent: &Path,
+        server: &Option<Server>,
+        when: When,
+    ) -> Result<Copy, Error> {
+        let id = &b.id;
+        let parent = match self.spot(id, server, parent)? {
+            Spot::Disk(p) => {
+                let p = disks::resolve(&p);
+                check_plugged(&p).map_err(|e| Error::DestinationUnwritable {
+                    detail: e.to_string(),
+                })?;
+                Spot::Disk(p)
+            }
+            Spot::Server(link, p) => {
+                let p = link.resolve(&p)?;
+                Spot::Server(link, p)
+            }
         };
-        let parent = disks::resolve(parent);
-        check_plugged(&parent).map_err(unwritable)?;
         let name = folder_name(&b.name)?;
-        let folder = match when {
-            When::Backup => parent.join(name),
-            When::Month { .. } => parent.join(format!("{name}, archives")),
-        };
-        let used = b.folder == folder || b.copies.iter().any(|c| c.folder == folder);
+        let spot = parent.join(&match when {
+            When::Backup => name,
+            When::Month { .. } => format!("{name}, archives"),
+        });
+        let main = self.place(b)?;
+        let folder = spot.path();
+        let same = |s: &Option<Server>, f: &Path| s == server && f == folder;
+        let used =
+            same(&b.server, &b.folder) || b.copies.iter().any(|c| same(&c.server, &c.folder));
         // Un endroit retiré puis remis reprend ses copies.
         let known = match when {
-            When::Backup => is_copy_of(&b, &folder),
-            When::Month { .. } => folder.join(MONTHS_FILE).is_file(),
+            When::Backup => is_copy_of(&main, &spot)?,
+            When::Month { .. } => spot.join(MONTHS_FILE).exists()?,
         };
-        if used || !(known || is_free(&folder)) {
+        if used || !(known || is_free(&spot)?) {
             return Err(Error::DestinationInUse);
         }
-        if !is_vault(&b.vault_path()) {
+        if !is_vault(&main)? {
             return Err(Error::VaultMissing);
         }
-        match when {
+        let prepare = || match when {
             When::Backup => {
-                let vault = folder.join(VAULT_FOLDER);
-                fs::create_dir_all(&vault).map_err(unwritable)?;
-                fs::copy(b.vault_path().join("config"), vault.join("config"))
-                    .map_err(unwritable)?;
+                let config = |s: &Spot| s.join(VAULT_FOLDER).join("config");
+                let content = config(&main).read()?.ok_or(Error::VaultMissing)?;
+                spot.join(VAULT_FOLDER).create_folder()?;
+                config(&spot).write(&content)
             }
             When::Month { .. } => {
-                fs::create_dir_all(&folder).map_err(unwritable)?;
-                fs::write(folder.join(MONTHS_FILE), b"").map_err(unwritable)?;
+                spot.create_folder()?;
+                spot.join(MONTHS_FILE).write(b"")
             }
-        }
+        };
+        prepare().map_err(unwritable)?;
         let copy = Copy {
             id: random_hex(8)?,
             folder,
+            server: server.clone(),
             when,
             done: None,
             error: None,
@@ -166,10 +213,13 @@ impl Backups {
 
     /// Retire un endroit de copie. Ce qui y est déjà reste.
     pub fn remove_copy(&self, id: &str, copy: &str) -> Result<(), Error> {
-        let b = self.change(id, |b| {
-            b.copies.retain(|c| c.id != copy);
-            b.clone()
+        let (gone, b) = self.change(id, |b| {
+            let at = b.copies.iter().position(|c| c.id == copy);
+            (at.map(|i| b.copies.remove(i)), b.clone())
         })?;
+        if let Some(c) = gone.filter(|c| c.server.is_some()) {
+            self.leave(&b, &c.server);
+        }
         self.note(Action::EditCopies, Some(&b));
         Ok(())
     }
@@ -178,26 +228,48 @@ impl Backups {
     /// change pas le résultat de la sauvegarde.
     pub(crate) fn update_copies(&self, id: &str, cancel: &AtomicBool) -> Result<(), Error> {
         let b = self.get(id)?;
+        if b.copies.is_empty() {
+            return Ok(());
+        }
         let now = jiff::ZonedDateTime::now();
         let month = format!("{:04}-{:02}", now.year(), now.month());
+        let main = match self.place(&b) {
+            Ok(m) => m,
+            // La sauvegarde est faite : seules les copies attendent.
+            Err(e) => {
+                return self.change(id, |b| {
+                    for c in &mut b.copies {
+                        c.error = Some(e.clone());
+                    }
+                })
+            }
+        };
         for c in &b.copies {
+            let spot = self.spot(id, &c.server, &c.folder);
             let keep = match c.when {
                 When::Backup => None,
-                // Celle de ce mois est déjà faite, et n'est plus touchée.
-                When::Month { .. } if is_copy_of(&b, &c.folder.join(&month)) => continue,
-                When::Month { keep } => Some(keep),
+                When::Month { keep } => {
+                    // Celle de ce mois est déjà faite, et n'est plus touchée.
+                    if let Ok(s) = &spot {
+                        if is_copy_of(&main, &s.join(&month)) == Ok(true) {
+                            continue;
+                        }
+                    }
+                    Some(keep)
+                }
             };
             let entry = Entry::new(Action::Copy, journal::now()).of(&b.id, &b.name);
             let result = self.noted(entry, |e| {
                 e.place = Some(c.folder.clone());
+                let spot = spot?;
                 e.added = match keep {
                     None => {
-                        if !is_copy_of(&b, &c.folder) {
+                        if !is_copy_of(&main, &spot)? {
                             return Err(Error::VaultMissing);
                         }
-                        write_copy(&b, &c.folder, cancel, &mut |_, _| {})?
+                        write_copy(&main, &spot, cancel, &mut |_, _| {})?
                     }
-                    Some(keep) => copy_month(&b, &c.folder, &month, keep, cancel)?,
+                    Some(keep) => copy_month(&main, &spot, &month, keep, cancel)?,
                 };
                 Ok(())
             });
@@ -226,26 +298,27 @@ impl Backups {
         on_progress: &mut dyn FnMut(u64, u64),
     ) -> Result<PathBuf, Error> {
         let b = self.get(id)?;
-        if !is_vault(&b.vault_path()) {
+        let main = self.place(&b)?;
+        if !is_vault(&main)? {
             return Err(Error::VaultMissing);
         }
         let parent = disks::resolve(parent);
-        let folder = parent.join(folder_name(&b.name)?);
-        if folder == b.folder || !(is_free(&folder) || is_copy_of(&b, &folder)) {
+        let spot = Spot::Disk(parent.join(folder_name(&b.name)?));
+        let folder = spot.path();
+        let itself = b.server.is_none() && folder == b.folder;
+        if itself || !(is_free(&spot)? || is_copy_of(&main, &spot)?) {
             return Err(Error::DestinationInUse);
         }
         let _job = self.lock_job()?;
         let entry = Entry::new(Action::QuickCopy, journal::now()).of(&b.id, &b.name);
         self.noted(entry, |e| {
             e.place = Some(folder.clone());
-            let unwritable = |e: std::io::Error| Error::DestinationUnwritable {
+            check_plugged(&parent).map_err(|e| Error::DestinationUnwritable {
                 detail: e.to_string(),
-            };
-            check_plugged(&parent).map_err(unwritable)?;
-            fs::create_dir_all(&folder).map_err(unwritable)?;
-            e.added = write_copy(&b, &folder, cancel, on_progress)?;
+            })?;
+            e.added = write_copy(&main, &spot, cancel, on_progress)?;
             if verify {
-                mirror::verify(&folder.join(VAULT_FOLDER), cancel, on_progress)?;
+                mirror::verify(&spot.join(VAULT_FOLDER), cancel, on_progress)?;
             }
             Ok(folder.clone())
         })
@@ -253,24 +326,23 @@ impl Backups {
 }
 
 fn copy_month(
-    b: &Backup,
-    root: &Path,
+    main: &Spot,
+    root: &Spot,
     month: &str,
     keep: u32,
     cancel: &AtomicBool,
 ) -> Result<u64, Error> {
-    if !root.join(MONTHS_FILE).is_file() {
+    if !root.join(MONTHS_FILE).exists()? {
         return Err(Error::VaultMissing);
     }
     // Un nom à part jusqu'à la fin : une copie coupée ne compte pas pour le mois.
-    let part = root.join(format!("{month}{UNFINISHED}"));
-    fs::create_dir_all(&part)?;
-    let added = write_copy(b, &part, cancel, &mut |_, _| {})?;
-    fs::rename(&part, root.join(month))?;
-    let all = months(b, root);
+    let part = root.join(&format!("{month}{UNFINISHED}"));
+    let added = write_copy(main, &part, cancel, &mut |_, _| {})?;
+    part.rename(&root.join(month))?;
+    let all = months(main, root)?;
     let extra = all.len().saturating_sub(keep as usize);
     for old in &all[..extra] {
-        fs::remove_dir_all(root.join(old))?;
+        root.join(old).remove_folder()?;
     }
     Ok(added)
 }

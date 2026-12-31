@@ -111,6 +111,7 @@ fn main() -> Outcomes<()> {
     })
     .map_err(text)?;
     let new = NewBackup {
+        server: None,
         name: "Essai du service".into(),
         selection: Selection {
             rules: [(root.join("moi"), true)].into(),
@@ -121,7 +122,7 @@ fn main() -> Outcomes<()> {
     };
     let recovery = new_recovery_key().map_err(|e| format!("{e:?}"))?;
     let b = app
-        .create(new, "une phrase pour l'essai", &recovery)
+        .create(new, "une phrase pour l'essai", &recovery, "")
         .map_err(text)?;
     let enroll = |schedule| {
         tasks(Command::Enroll(Enrollment {

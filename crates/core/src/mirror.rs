@@ -1,22 +1,24 @@
-//! Copie d'un coffre ailleurs : autre disque, NAS, dossier cloud ou clé USB.
+//! Copie d'un coffre ailleurs : autre disque, NAS, dossier cloud, clé USB ou
+//! serveur.
 //!
 //! Un dépôt restic est fait de fichiers qui ne changent jamais et dont le nom
 //! est l'empreinte SHA-256. Copier ceux qui manquent suffit donc, sans mot de
 //! passe, et chaque fichier est vérifié au passage. La copie s'ouvre avec les
 //! mêmes clés que l'original.
 
-use crate::backups::Error;
+use crate::{backups::Error, spot::Spot};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
-    io::{self, Read, Write},
-    path::{Path, PathBuf},
+    io::{Read, Write},
     sync::atomic::{AtomicBool, Ordering},
 };
 
 /// Fichiers d'un coffre : chemin relatif et taille.
-type Files = BTreeMap<PathBuf, u64>;
+type Files = BTreeMap<String, u64>;
+
+/// Les données d'abord : une version ne cite que ce qui est déjà là.
+const KINDS: [&str; 4] = ["keys", "data", "index", "snapshots"];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Copied {
@@ -24,34 +26,25 @@ pub struct Copied {
     pub bytes: u64,
 }
 
-fn list(vault: &Path, kind: &str) -> io::Result<Files> {
-    fn walk(vault: &Path, dir: &Path, out: &mut Files) -> io::Result<()> {
-        let entries = match fs::read_dir(dir) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            other => other?,
-        };
-        for e in entries {
-            let e = e?;
-            let meta = e.metadata()?;
-            if meta.is_dir() {
-                walk(vault, &e.path(), out)?;
-            } else if is_partial(&e.path()) {
-                fs::remove_file(e.path())?;
-            } else if e.file_name().to_str().is_some_and(is_hash) {
-                if let Ok(p) = e.path().strip_prefix(vault) {
-                    out.insert(p.to_owned(), meta.len());
-                }
-            }
-        }
-        Ok(())
-    }
+fn list(vault: &Spot, kind: &str) -> Result<Files, Error> {
     let mut out = Files::new();
-    walk(vault, &vault.join(kind), &mut out)?;
+    for (p, size) in vault.join(kind).files()? {
+        let p = format!("{kind}/{p}");
+        if is_partial(&p) {
+            vault.join(&p).remove_file()?;
+        } else if is_hash(name(&p)) {
+            out.insert(p, size);
+        }
+    }
     Ok(out)
 }
 
+fn list_all(vault: &Spot) -> Result<Vec<Files>, Error> {
+    KINDS.iter().map(|k| list(vault, k)).collect()
+}
+
 /// Reste d'une copie coupée par une panne.
-fn is_partial(p: &Path) -> bool {
+fn is_partial(p: &str) -> bool {
     name(p).starts_with("copie-") && name(p).ends_with(".partiel")
 }
 
@@ -59,41 +52,27 @@ fn is_hash(name: &str) -> bool {
     name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Fichiers de `from` absents de `to`, ou restés incomplets.
-fn missing(from: &Files, to: &Files) -> Files {
-    from.iter()
-        .filter(|(p, size)| to.get(*p) != Some(size))
-        .map(|(p, size)| (p.clone(), *size))
-        .collect()
+fn name(p: &str) -> &str {
+    p.rsplit('/').next().unwrap_or(p)
 }
 
-/// Octets à copier pour mettre `to` à jour.
-pub fn needed(from: &Path, to: &Path) -> Result<u64, Error> {
-    let mut total = 0;
-    for kind in ["keys", "data", "index", "snapshots"] {
-        total += missing(&list(from, kind)?, &list(to, kind)?)
-            .values()
-            .sum::<u64>();
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn damaged(p: &Spot) -> Error {
+    Error::Other {
+        detail: format!("{} est abîmé", p.path().display()),
     }
-    Ok(total)
 }
 
-/// Copie un fichier et vérifie son empreinte. `false` si la source est abîmée.
-fn copy_file(
-    from: &Path,
-    to: &Path,
-    hash: Option<&str>,
+/// Lit `from` au complet et rend son empreinte.
+fn read_through(
+    from: &Spot,
     cancel: &AtomicBool,
-    on_bytes: &mut dyn FnMut(u64),
-) -> Result<bool, Error> {
-    let dir = to.parent().unwrap_or(to);
-    fs::create_dir_all(dir)?;
-    let mut source = File::open(from)?;
-    // Un nom de passage : une copie coupée ne ressemble jamais à un vrai fichier.
-    let mut part = tempfile::Builder::new()
-        .prefix("copie-")
-        .suffix(".partiel")
-        .tempfile_in(dir)?;
+    each: &mut dyn FnMut(&[u8]) -> Result<(), Error>,
+) -> Result<String, Error> {
+    let mut source = from.reader()?;
     let mut sum = Sha256::new();
     let mut buffer = vec![0; 1 << 20];
     loop {
@@ -102,97 +81,118 @@ fn copy_file(
         }
         let n = source.read(&mut buffer)?;
         if n == 0 {
-            break;
+            return Ok(hex(&sum.finalize()));
         }
         sum.update(&buffer[..n]);
-        part.write_all(&buffer[..n])?;
-        on_bytes(n as u64);
+        each(&buffer[..n])?;
     }
-    if hash.is_some_and(|h| hex(&sum.finalize()) != h) {
-        return Ok(false);
-    }
-    part.as_file().sync_all()?;
-    part.persist(to).map_err(|e| e.error)?;
-    Ok(true)
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn name(p: &Path) -> &str {
-    p.file_name().and_then(|n| n.to_str()).unwrap_or_default()
-}
-
-fn damaged(p: &Path) -> Error {
-    Error::Other {
-        detail: format!("{} est abîmé", p.display()),
+/// Copie un fichier et vérifie son empreinte. `false` si la source est abîmée.
+fn copy_file(
+    from: &Spot,
+    to: &Spot,
+    folder: &Spot,
+    hash: &str,
+    cancel: &AtomicBool,
+    on_bytes: &mut dyn FnMut(u64),
+) -> Result<bool, Error> {
+    // Un nom de passage : une copie coupée ne ressemble jamais à un vrai fichier.
+    let part = folder.join(&format!("copie-{hash}.partiel"));
+    let mut write = || {
+        let mut out = part.writer()?;
+        let found = read_through(from, cancel, &mut |b| {
+            out.write_all(b)?;
+            on_bytes(b.len() as u64);
+            Ok(())
+        })?;
+        out.finish()?;
+        Ok(found == hash)
+    };
+    let result = write();
+    if result == Ok(true) {
+        part.rename(to)?;
+    } else {
+        let _ = part.remove_file();
     }
+    result
 }
 
 /// Rend `to` identique à `from`. À tout moment, même coupée, la copie reste un
 /// coffre valide : les données arrivent avant les versions qui les citent, et
-/// partent après elles.
+/// partent après elles. `check` reçoit la place requise avant toute écriture.
 pub fn mirror(
-    from: &Path,
-    to: &Path,
+    from: &Spot,
+    to: &Spot,
+    check: &dyn Fn(u64) -> Result<(), Error>,
     cancel: &AtomicBool,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<Copied, Error> {
-    let config = fs::read(from.join("config")).map_err(|_| Error::VaultMissing)?;
-    match fs::read(to.join("config")) {
+    let config = from.join("config").read()?.ok_or(Error::VaultMissing)?;
+    let known = match to.join("config").read()? {
         // Un autre coffre ne doit jamais être mêlé à celui-ci, ni effacé.
-        Ok(other) if other != config => return Err(Error::DestinationInUse),
-        Ok(_) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            for e in fs::read_dir(to).into_iter().flatten() {
-                let p = e?.path();
-                if !is_partial(&p) {
-                    return Err(Error::DestinationInUse);
-                }
-                fs::remove_file(p)?;
-            }
-            copy_file(
-                &from.join("config"),
-                &to.join("config"),
-                None,
-                cancel,
-                &mut |_| {},
-            )?;
-        }
-        Err(e) => return Err(e.into()),
+        Some(other) if other != config => return Err(Error::DestinationInUse),
+        other => other.is_some(),
+    };
+    if !known && to.children()?.iter().any(|c| !is_partial(&c.name)) {
+        return Err(Error::DestinationInUse);
     }
-    let total = needed(from, to)?;
+    let (source, there) = (list_all(from)?, list_all(to)?);
+    let missing: Vec<Vec<(&String, u64)>> = source
+        .iter()
+        .zip(&there)
+        .map(|(s, t)| {
+            s.iter()
+                // Absents, ou restés incomplets.
+                .filter(|(p, size)| t.get(*p) != Some(size))
+                .map(|(p, size)| (p, *size))
+                .collect()
+        })
+        .collect();
+    let total = missing.iter().flatten().map(|(_, size)| size).sum();
+    check(total)?;
+    if !known {
+        let part = to.join("copie-config.partiel");
+        part.write(&config)?;
+        part.rename(&to.join("config"))?;
+    }
     let mut copied = Copied::default();
     on_progress(0, total);
 
-    let remove = |kind: &str| -> Result<(), Error> {
-        let kept = list(from, kind)?;
-        for p in list(to, kind)?.keys().filter(|p| !kept.contains_key(*p)) {
-            fs::remove_file(to.join(p))?;
+    let remove = |kind: usize| -> Result<(), Error> {
+        for p in there[kind]
+            .keys()
+            .filter(|p| !source[kind].contains_key(*p))
+        {
+            to.join(p).remove_file()?;
         }
         Ok(())
     };
-    remove("snapshots")?;
-    for kind in ["keys", "data", "index", "snapshots"] {
-        for p in missing(&list(from, kind)?, &list(to, kind)?).keys() {
-            let good = copy_file(
-                &from.join(p),
-                &to.join(p),
-                Some(name(p)),
-                cancel,
-                &mut |n| {
-                    copied.bytes += n;
-                    on_progress(copied.bytes, total);
-                },
-            )?;
-            if !good {
-                return Err(damaged(&from.join(p)));
-            }
-            copied.files += 1;
+    remove(3)?;
+    let mut made = std::collections::BTreeSet::new();
+    for (p, _) in missing.iter().flatten() {
+        let up = p.rsplit_once('/').map_or("", |(up, _)| up);
+        let folder = to.join(up);
+        if made.insert(up) {
+            folder.create_folder()?;
         }
+        let good = copy_file(
+            &from.join(p),
+            &to.join(p),
+            &folder,
+            name(p),
+            cancel,
+            &mut |n| {
+                copied.bytes += n;
+                on_progress(copied.bytes, total);
+            },
+        )?;
+        if !good {
+            return Err(damaged(&from.join(p)));
+        }
+        copied.files += 1;
     }
-    for kind in ["index", "data", "keys"] {
+    for kind in [2, 1, 0] {
         remove(kind)?;
     }
     Ok(copied)
@@ -200,34 +200,22 @@ pub fn mirror(
 
 /// Relit chaque fichier d'un coffre et compare son empreinte à son nom.
 pub fn verify(
-    vault: &Path,
+    vault: &Spot,
     cancel: &AtomicBool,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), Error> {
-    let mut all = Files::new();
-    for kind in ["keys", "data", "index", "snapshots"] {
-        all.append(&mut list(vault, kind)?);
-    }
-    let total = all.values().sum();
+    let all = list_all(vault)?;
+    let total = all.iter().flat_map(|f| f.values()).sum();
     let mut done = 0;
-    let mut buffer = vec![0; 1 << 20];
-    for p in all.keys() {
-        let mut f = File::open(vault.join(p))?;
-        let mut sum = Sha256::new();
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(Error::Cancelled);
-            }
-            let n = f.read(&mut buffer)?;
-            if n == 0 {
-                break;
-            }
-            sum.update(&buffer[..n]);
-            done += n as u64;
+    for p in all.iter().flat_map(|f| f.keys()) {
+        let file = vault.join(p);
+        let found = read_through(&file, cancel, &mut |b| {
+            done += b.len() as u64;
             on_progress(done, total);
-        }
-        if hex(&sum.finalize()) != name(p) {
-            return Err(damaged(&vault.join(p)));
+            Ok(())
+        })?;
+        if found != name(p) {
+            return Err(damaged(&file));
         }
     }
     Ok(())
@@ -236,6 +224,10 @@ pub fn verify(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+    };
 
     static GO: AtomicBool = AtomicBool::new(false);
 
@@ -251,8 +243,16 @@ mod tests {
     }
 
     fn all(vault: &Path) -> Vec<Files> {
-        let kinds = ["keys", "data", "index", "snapshots"];
-        kinds.iter().map(|k| list(vault, k).unwrap()).collect()
+        list_all(&Spot::Disk(vault.into())).unwrap()
+    }
+
+    fn copy(from: &Path, to: &Path) -> Result<Copied, Error> {
+        let (from, to) = (Spot::Disk(from.into()), Spot::Disk(to.into()));
+        mirror(&from, &to, &|_| Ok(()), &GO, &mut |_, _| {})
+    }
+
+    fn check(vault: &Path) -> Result<(), Error> {
+        verify(&Spot::Disk(vault.into()), &GO, &mut |_, _| {})
     }
 
     #[test]
@@ -264,7 +264,8 @@ mod tests {
         put(&a, "keys", b"cle");
         let old = put(&a, "data", b"vieux");
         put(&a, "snapshots", b"v1");
-        let run = || mirror(&a, &b, &GO, &mut |_, _| {});
+        fs::create_dir_all(&b).unwrap();
+        let run = || copy(&a, &b);
         assert_eq!(
             run().unwrap(),
             Copied {
@@ -282,13 +283,23 @@ mod tests {
         fs::write(&there, b"nou").unwrap();
         let rest = there.with_file_name("copie-x.partiel");
         fs::write(&rest, b"reste").unwrap();
-        assert_eq!(needed(&a, &b).unwrap(), 7);
+        // Sans la place requise, rien n'est écrit.
+        let refuse = |required| Err(Error::NotEnoughSpace { required, free: 0 });
+        let (from, to) = (Spot::Disk(a.clone()), Spot::Disk(b.clone()));
+        assert_eq!(
+            mirror(&from, &to, &refuse, &GO, &mut |_, _| {}),
+            Err(Error::NotEnoughSpace {
+                required: 7,
+                free: 0
+            })
+        );
+        assert_eq!(fs::read(&there).unwrap(), b"nou");
         assert!(!rest.exists());
         run().unwrap();
         assert_eq!(all(&a), all(&b));
-        verify(&b, &GO, &mut |_, _| {}).unwrap();
+        check(&b).unwrap();
         fs::write(&there, b"NOUVEAU").unwrap();
-        assert!(verify(&b, &GO, &mut |_, _| {}).is_err());
+        assert!(check(&b).is_err());
 
         // Un fichier abîmé à la source ne se propage pas.
         let bad = put(&a, "data", b"bon");
@@ -301,9 +312,6 @@ mod tests {
         let c = dir.path().join("c");
         fs::create_dir_all(&c).unwrap();
         fs::write(c.join("photo.jpg"), b"x").unwrap();
-        assert_eq!(
-            mirror(&a, &c, &GO, &mut |_, _| {}),
-            Err(Error::DestinationInUse)
-        );
+        assert_eq!(copy(&a, &c), Err(Error::DestinationInUse));
     }
 }

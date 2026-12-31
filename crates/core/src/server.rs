@@ -5,6 +5,8 @@
 //! par un argument. Elle découle de la clé de l'ordinateur gardée par le
 //! trousseau, donc aucun autre secret n'est à ranger.
 
+use crate::spot::{Child, Room};
+use futures::{stream, StreamExt, TryStreamExt};
 use russh::{
     client::{self, AuthResult, Handle, KeyboardInteractiveAuthResponse},
     keys::{
@@ -14,17 +16,22 @@ use russh::{
     Disconnect,
 };
 use russh_sftp::{
-    client::{error::Error as SftpError, SftpSession},
+    client::{error::Error as SftpError, fs::File, SftpSession},
     protocol::{FileAttributes, OpenFlags, StatusCode},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    fmt, io,
+    fmt,
+    io::{self, Read, Write},
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::{io::AsyncWriteExt, runtime::Runtime, time::timeout};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    runtime::Runtime,
+    time::timeout,
+};
 
 const CONNECT: Duration = Duration::from_secs(20);
 /// Variable d'environnement lue par `bridge`.
@@ -250,16 +257,43 @@ pub struct Link {
     sftp: SftpSession,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Room {
-    pub free: u64,
-    pub total: u64,
+async fn children(sftp: &SftpSession, folder: &str) -> Result<Vec<Child>, Error> {
+    let all = sftp.read_dir(folder).await?;
+    Ok(all
+        .map(|e| Child {
+            name: e.file_name().to_string(),
+            folder: e.metadata().is_dir(),
+            size: e.metadata().size.unwrap_or(0),
+        })
+        .collect())
 }
 
-pub struct Item {
-    pub name: String,
-    pub folder: bool,
-    pub size: u64,
+/// Fichier ouvert sur le serveur.
+pub struct Remote<'a> {
+    link: &'a Link,
+    file: File,
+}
+
+impl Read for Remote<'_> {
+    fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+        self.link.rt.block_on(self.file.read(b))
+    }
+}
+
+impl Write for Remote<'_> {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.link.rt.block_on(self.file.write(b))
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.link.rt.block_on(self.file.flush())
+    }
+}
+
+impl Remote<'_> {
+    pub fn finish(mut self) -> Result<(), Error> {
+        self.flush()?;
+        Ok(self.link.rt.block_on(self.file.close())?)
+    }
 }
 
 impl Link {
@@ -288,18 +322,72 @@ impl Link {
             "" | "~" => ".",
             p => p.strip_prefix("~/").unwrap_or(p),
         };
-        Ok(self.rt.block_on(self.sftp.canonicalize(path))?.to_string())
+        let ask = |p: &str| -> Result<String, Error> {
+            Ok(self.rt.block_on(self.sftp.canonicalize(p))?.to_string())
+        };
+        match ask(path) {
+            // Un dossier à créer : certains serveurs refusent de le situer.
+            Err(Error::Missing) if path.starts_with('/') => Ok(path.to_owned()),
+            Err(Error::Missing) => Ok(format!("{}/{path}", ask(".")?.trim_end_matches('/'))),
+            other => other,
+        }
     }
 
-    pub fn list(&self, folder: &str) -> Result<Vec<Item>, Error> {
-        let all = self.rt.block_on(self.sftp.read_dir(folder))?;
-        Ok(all
-            .map(|e| Item {
-                name: e.file_name().to_string(),
-                folder: e.metadata().is_dir(),
-                size: e.metadata().size.unwrap_or(0),
-            })
-            .collect())
+    pub fn list(&self, folder: &str) -> Result<Vec<Child>, Error> {
+        self.rt.block_on(children(&self.sftp, folder))
+    }
+
+    /// Plusieurs dossiers à la fois, dans l'ordre demandé.
+    pub fn list_many(&self, folders: Vec<String>) -> Result<Vec<Vec<Child>>, Error> {
+        self.rt.block_on(
+            stream::iter(folders)
+                .map(|f| async move { children(&self.sftp, &f).await })
+                .buffered(16)
+                .try_collect(),
+        )
+    }
+
+    pub fn reader(&self, path: &str) -> Result<Remote<'_>, Error> {
+        let file = self.rt.block_on(self.sftp.open(path))?;
+        Ok(Remote { link: self, file })
+    }
+
+    pub fn writer(&self, path: &str) -> Result<Remote<'_>, Error> {
+        let flags = OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE;
+        let file = self.rt.block_on(self.sftp.open_with_flags(path, flags))?;
+        Ok(Remote { link: self, file })
+    }
+
+    pub fn remove_file(&self, path: &str) -> Result<(), Error> {
+        Ok(self.rt.block_on(self.sftp.remove_file(path))?)
+    }
+
+    /// Un lien vers un dossier est retiré, jamais suivi.
+    pub fn remove_folder(&self, path: &str) -> Result<(), Error> {
+        let all = match self.list(path) {
+            Err(Error::Missing) => return Ok(()),
+            other => other?,
+        };
+        for c in all {
+            let inner = format!("{}/{}", path.trim_end_matches('/'), c.name);
+            if c.folder {
+                self.remove_folder(&inner)?;
+            } else {
+                self.remove_file(&inner)?;
+            }
+        }
+        Ok(self.rt.block_on(self.sftp.remove_dir(path))?)
+    }
+
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
+        if self.rt.block_on(self.sftp.posix_rename(from, to))? {
+            return Ok(());
+        }
+        // Un serveur sans cette extension refuse un nom déjà pris.
+        if self.exists(to)? {
+            self.remove_file(to)?;
+        }
+        Ok(self.rt.block_on(self.sftp.rename(from, to))?)
     }
 
     pub fn exists(&self, path: &str) -> Result<bool, Error> {
@@ -332,14 +420,9 @@ impl Link {
     }
 
     pub fn write(&self, path: &str, content: &[u8]) -> Result<(), Error> {
-        self.rt.block_on(async {
-            let flags = OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE;
-            let mut f = self.sftp.open_with_flags(path, flags).await?;
-            f.write_all(content).await?;
-            f.flush().await?;
-            f.close().await?;
-            Ok(())
-        })
+        let mut f = self.writer(path)?;
+        f.write_all(content)?;
+        f.finish()
     }
 
     /// Place du serveur. `None` s'il ne sait pas le dire.
@@ -351,6 +434,17 @@ impl Link {
         })
     }
 
+    /// Place du dossier, ou de celui qui le contiendra.
+    pub fn room_above(&self, folder: &str) -> Option<Room> {
+        let mut at = folder;
+        loop {
+            if self.exists(if at.is_empty() { "/" } else { at }) == Ok(true) {
+                return self.room(if at.is_empty() { "/" } else { at });
+            }
+            at = at.rsplit_once('/')?.0;
+        }
+    }
+
     fn protect(&self, path: &str, mode: u32) -> Result<(), Error> {
         let mut a = FileAttributes::empty();
         a.permissions = Some(mode);
@@ -359,6 +453,15 @@ impl Link {
 
     /// Autorise la clé de cet ordinateur. Les lignes déjà là ne changent pas.
     pub fn authorize(&self, computer_key: &str) -> Result<(), Error> {
+        self.edit_keys(computer_key, true)
+    }
+
+    /// Retire la clé de cet ordinateur, et elle seule.
+    pub fn revoke(&self, computer_key: &str) -> Result<(), Error> {
+        self.edit_keys(computer_key, false)
+    }
+
+    fn edit_keys(&self, computer_key: &str, wanted: bool) -> Result<(), Error> {
         let line = authorized_line(computer_key)?;
         let folder = self.resolve(".")?;
         let folder = format!("{}/.ssh", folder.trim_end_matches('/'));
@@ -373,15 +476,21 @@ impl Link {
             // Écrire sans avoir lu couperait l'accès des autres clés.
             Err(e) => return Err(e),
         };
-        let mut all = old.clone().unwrap_or_default();
-        if all.split(|b| *b == b'\n').any(|l| l == line.as_bytes()) {
+        let mut all = old.unwrap_or_default();
+        let is_ours = |l: &[u8]| l.strip_suffix(b"\n").unwrap_or(l) == line.as_bytes();
+        if all.split_inclusive(|b| *b == b'\n').any(is_ours) == wanted {
             return Ok(());
         }
-        if !all.is_empty() && !all.ends_with(b"\n") {
+        if wanted {
+            if !all.is_empty() && !all.ends_with(b"\n") {
+                all.push(b'\n');
+            }
+            all.extend_from_slice(line.as_bytes());
             all.push(b'\n');
+        } else {
+            let kept = all.split_inclusive(|b| *b == b'\n').filter(|l| !is_ours(l));
+            all = kept.flatten().copied().collect();
         }
-        all.extend_from_slice(line.as_bytes());
-        all.push(b'\n');
         // D'abord à côté : une coupure ne doit pas laisser un fichier tronqué.
         let part = format!("{path}.backupme");
         self.write(&part, &all)?;
@@ -405,12 +514,10 @@ struct Route {
     login: Login,
 }
 
-pub fn route(server: &Server, login: &Login) -> Result<String, Error> {
-    serde_json::to_string(&Route {
-        server: server.clone(),
-        login: login.clone(),
-    })
-    .map_err(|e| Error::Other(e.to_string()))
+pub fn route(server: &Server, login: &Login) -> String {
+    let (server, login) = (server.clone(), login.clone());
+    // Des textes et un nombre s'écrivent toujours.
+    serde_json::to_string(&Route { server, login }).unwrap_or_default()
 }
 
 /// Relie l'entrée et la sortie de ce programme au serveur. Lancé par restic,

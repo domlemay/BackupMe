@@ -86,7 +86,7 @@ fn restic(s: &Server, login: &Login, folder: &str, args: &[&str]) -> Output {
     let cache = tempfile::tempdir().unwrap();
     Command::new(default_binary())
         .env("RESTIC_PASSWORD", "essai seulement")
-        .env(BRIDGE_ENV, route(s, login).unwrap())
+        .env(BRIDGE_ENV, route(s, login))
         .args(["-o", &format!("sftp.command='{me}' {BRIDGE_ARG}")])
         .args(["--repo", &format!("sftp:serveur:{folder}"), "--cache-dir"])
         .arg(cache.path())

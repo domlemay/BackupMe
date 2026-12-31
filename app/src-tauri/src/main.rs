@@ -20,6 +20,7 @@ use backupme_core::{
     protocol::{Command, Response},
     restic::{default_binary, Progress, Restic, Snapshot},
     selection::{Selection, Size},
+    server::{self, Server},
     settings::{Options, Preferences},
     vault::{self, Item, Place, Restored, Vault},
 };
@@ -227,8 +228,41 @@ async fn pick_folder(app: AppHandle) -> Result<Option<PathBuf>, Error> {
 }
 
 #[tauri::command]
-async fn destination(app: AppHandle, new: NewBackup) -> Result<Destination, Error> {
-    work(app, move |_, desk| desk.backups.destination(&new)).await
+async fn destination(
+    app: AppHandle,
+    new: NewBackup,
+    server_password: String,
+) -> Result<Destination, Error> {
+    work(app, move |_, desk| {
+        desk.backups.destination(&new, &server_password)
+    })
+    .await
+}
+
+/// Empreinte du serveur, à faire accepter avant d'envoyer un mot de passe.
+#[tauri::command]
+async fn server_fingerprint(app: AppHandle, host: String, port: u16) -> Result<String, Error> {
+    work(app, move |_, _| Ok(server::fingerprint(&host, port)?)).await
+}
+
+/// Rétablit l'accès au serveur d'une sauvegarde, ou d'une de ses copies.
+#[tauri::command]
+async fn reconnect(
+    app: AppHandle,
+    id: String,
+    copy: Option<String>,
+    server: Server,
+    server_password: String,
+) -> Result<(), Error> {
+    work(app, move |app, desk| {
+        desk.backups
+            .reconnect(&id, copy.as_deref(), server, &server_password)?;
+        // Le service reçoit la clé, qui peut être nouvelle.
+        overview(&desk.backups, Some(&id))?;
+        background::refresh(app);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -410,9 +444,11 @@ async fn create_backup(
     new: NewBackup,
     password: String,
     recovery_key: String,
+    server_password: String,
 ) -> Result<Backup, Error> {
     work(app, move |_, desk| {
-        desk.backups.create(new, &password, &recovery_key)
+        desk.backups
+            .create(new, &password, &recovery_key, &server_password)
     })
     .await
 }
@@ -466,9 +502,17 @@ async fn run_backup(
 /// Ajoute un endroit où copier la sauvegarde. La première copie se fait à la
 /// prochaine sauvegarde.
 #[tauri::command]
-async fn add_copy(app: AppHandle, id: String, folder: PathBuf, when: When) -> Result<Copy, Error> {
+async fn add_copy(
+    app: AppHandle,
+    id: String,
+    folder: PathBuf,
+    server: Option<Server>,
+    server_password: String,
+    when: When,
+) -> Result<Copy, Error> {
     work(app, move |_, desk| {
-        desk.backups.add_copy(&id, &folder, when)
+        desk.backups
+            .add_copy(&id, &folder, server, &server_password, when)
     })
     .await
 }
@@ -540,12 +584,15 @@ async fn open_vault(
     app: AppHandle,
     id: Option<String>,
     folder: Option<PathBuf>,
+    server: Option<Server>,
+    server_password: String,
     password: String,
 ) -> Result<(), Error> {
     work(app, move |_, desk| {
+        let server = server.map(|s| (s, server_password));
         let vault = match (&id, folder) {
             (Some(id), _) => desk.backups.unlock(id, &password)?,
-            (None, Some(f)) => desk.backups.open_folder(&f, &password)?,
+            (None, Some(f)) => desk.backups.open_folder(&f, server, &password)?,
             (None, None) => return Err(Error::NotFound),
         };
         *hold(&desk.opened) = Some((id, vault));
@@ -659,6 +706,10 @@ async fn quit(app: AppHandle) {
 const HIDDEN: &str = "--hidden";
 
 fn main() {
+    // Lancé par restic pour joindre un serveur : ni fenêtre, ni réglages.
+    if std::env::args().nth(1).as_deref() == Some(server::BRIDGE_ARG) {
+        std::process::exit(server::bridge());
+    }
     tauri::Builder::default()
         // Deux fenêtres écriraient dans le même fichier de réglages.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -708,6 +759,8 @@ fn main() {
             stop_measures,
             pick_folder,
             destination,
+            server_fingerprint,
+            reconnect,
             new_recovery_key,
             save_recovery_key,
             print_page,

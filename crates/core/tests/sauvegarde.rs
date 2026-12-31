@@ -72,7 +72,7 @@ impl Lab {
 
     fn create(&self, rules: &[(&str, bool)]) -> Backup {
         self.app
-            .create(self.draft(rules), PASSWORD, &self.recovery)
+            .create(self.draft(rules), PASSWORD, &self.recovery, "")
             .unwrap()
     }
 
@@ -82,6 +82,7 @@ impl Lab {
 
     fn draft(&self, rules: &[(&str, bool)]) -> NewBackup {
         NewBackup {
+            server: None,
             name: "Projets clients".into(),
             selection: Selection {
                 rules: rules.iter().map(|(p, on)| (self.at(p), *on)).collect(),
@@ -198,12 +199,12 @@ fn another_computer_restores_with_the_recovery_key_alone() {
     assert!(folder.join("LISEZ-MOI.txt").is_file());
     assert_eq!(
         other
-            .open_folder(&folder, "mauvais mot de passe")
+            .open_folder(&folder, None, "mauvais mot de passe")
             .unwrap_err(),
         Error::WrongPassword
     );
     let typed = l.recovery.to_lowercase().replace('-', " ");
-    let vault = other.open_folder(&folder, &typed).unwrap();
+    let vault = other.open_folder(&folder, None, &typed).unwrap();
     let v = &vault.versions().unwrap()[0];
     let root = vault.browse(v, "").unwrap();
     assert_eq!((root.len(), root[0].name.as_str()), (1, "Projets"));
@@ -328,7 +329,7 @@ fn tree_count(dir: &Path) -> usize {
 fn refusals_are_clear_and_leave_nothing_behind() {
     let l = Lab::new();
     l.write("moi/a/1.txt", b"x");
-    let make = |d: NewBackup, p: &str| l.app.create(d, p, &l.recovery).unwrap_err();
+    let make = |d: NewBackup, p: &str| l.app.create(d, p, &l.recovery, "").unwrap_err();
     assert_eq!(
         make(l.draft(&[("moi/a", true)]), "court"),
         Error::PasswordTooShort
@@ -588,15 +589,19 @@ fn copies_open_alone_and_never_replace_something_else() {
         fs::create_dir_all(l.at(d)).unwrap();
     }
     let month = When::Month { keep: 2 };
-    l.app.add_copy(&b.id, &l.at("autre"), When::Backup).unwrap();
     l.app
-        .add_copy(&b.id, &l.at("archives/BackupMe"), month)
+        .add_copy(&b.id, &l.at("autre"), None, "", When::Backup)
         .unwrap();
-    let twice = l.app.add_copy(&b.id, &l.at("autre"), When::Backup);
+    l.app
+        .add_copy(&b.id, &l.at("archives/BackupMe"), None, "", month)
+        .unwrap();
+    let twice = l
+        .app
+        .add_copy(&b.id, &l.at("autre"), None, "", When::Backup);
     assert_eq!(twice, Err(Error::DestinationInUse));
     assert!(l
         .app
-        .add_copy(&b.id, &l.at("absent/BackupMe"), month)
+        .add_copy(&b.id, &l.at("absent/BackupMe"), None, "", month)
         .is_err());
 
     // Deux vieux mois : le plus ancien laisse sa place.
@@ -633,7 +638,7 @@ fn copies_open_alone_and_never_replace_something_else() {
     let expect = [("autre/Projets clients", 3), ("usb/Projets clients", 3)];
     for (folder, count) in expect {
         for key in [PASSWORD, &l.recovery] {
-            let v = l.app.open_folder(&l.at(folder), key).unwrap();
+            let v = l.app.open_folder(&l.at(folder), None, key).unwrap();
             assert_eq!(v.versions().unwrap().len(), count);
             v.check().unwrap();
         }
