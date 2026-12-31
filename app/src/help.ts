@@ -33,7 +33,7 @@ export function helpView(): HTMLElement {
     }
     if (!focus) return;
     article.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    view.closest("main")?.scrollTo(0, 0);
   }
 
   article.addEventListener("click", (event) => {

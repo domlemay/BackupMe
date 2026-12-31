@@ -2,9 +2,13 @@
 
 ## Common questions
 
-### Is BackupMe backing up my files right now?
+### Does BackupMe back up my files on its own?
 
-No. This version only runs a test on a sample folder.
+Not yet. It backs up when you click **Back up now**. Automatic schedules come in the next step.
+
+### Can I open the vault without BackupMe?
+
+Yes, with restic, a free program. The `LISEZ-MOI.txt` file next to the vault gives the command.
 
 ### Is BackupMe free?
 
@@ -16,7 +20,7 @@ No. This version sends nothing over the Internet and collects no data about you.
 
 ### Does BackupMe slow the computer down?
 
-The service waits without doing anything and runs only one job at a time. On macOS and Linux, it also runs at low priority.
+Very little. A backup runs at low priority and leaves at least half of the processor to other programs. Only one job runs at a time.
 
 ### Why does the service need administrator rights?
 
@@ -24,7 +28,7 @@ To start with the computer and be able to read the folders of every account, eve
 
 ### Can I close the window?
 
-Yes. The service carries on without it.
+Yes, except during a backup or a restore: closing the window stops it. BackupMe asks you first.
 
 ### Will BackupMe back up the whole system?
 

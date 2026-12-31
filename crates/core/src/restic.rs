@@ -1,11 +1,19 @@
 //! Pilote le programme externe restic.
 
-use serde::Deserialize;
+use crate::selection::Plan;
+use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsStr,
-    fmt, io,
+    fmt, fs,
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Command, ExitStatus, Output, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, RecvTimeoutError},
+    },
+    thread,
+    time::Duration,
 };
 
 #[derive(Debug)]
@@ -13,6 +21,10 @@ pub enum Error {
     /// restic est introuvable ou ne démarre pas.
     Start(io::Error),
     WrongPassword,
+    /// Le dépôt n'existe pas ou son disque est débranché.
+    RepositoryMissing,
+    DiskFull,
+    Cancelled,
     /// restic a échoué, avec son message.
     Failed {
         code: Option<i32>,
@@ -26,6 +38,9 @@ impl fmt::Display for Error {
         match self {
             Error::Start(e) => write!(f, "restic ne démarre pas : {e}"),
             Error::WrongPassword => write!(f, "mot de passe refusé"),
+            Error::RepositoryMissing => write!(f, "dépôt introuvable"),
+            Error::DiskFull => write!(f, "disque plein"),
+            Error::Cancelled => write!(f, "opération annulée"),
             Error::Failed { code, message } => {
                 write!(f, "restic a échoué (code {code:?}) : {message}")
             }
@@ -45,6 +60,81 @@ pub struct BackupSummary {
     pub incomplete: bool,
 }
 
+/// Résultat d'une sauvegarde de fichiers choisis.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BackupReport {
+    pub snapshot_id: String,
+    pub files: u64,
+    pub bytes: u64,
+    /// Espace ajouté dans le dépôt.
+    pub added: u64,
+    pub problems: Problems,
+}
+
+/// Fichiers qui n'ont pas pu être lus ou écrits. Seuls les premiers sont nommés.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Problems {
+    pub count: u64,
+    pub first: Vec<String>,
+}
+
+impl Problems {
+    pub fn add(&mut self, text: String) {
+        self.count += 1;
+        if self.first.len() < 50 {
+            self.first.push(text);
+        }
+    }
+
+    pub fn merge(&mut self, other: Problems) {
+        self.count += other.count;
+        self.first.extend(other.first);
+        self.first.truncate(50);
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Progress {
+    pub percent_done: f64,
+    pub total_files: u64,
+    pub files_done: u64,
+    pub total_bytes: u64,
+    pub bytes_done: u64,
+}
+
+/// Une version enregistrée dans le dépôt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub id: String,
+    pub time: String,
+    pub hostname: String,
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub summary: SnapshotSummary,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SnapshotSummary {
+    pub total_files_processed: u64,
+    pub total_bytes_processed: u64,
+    pub data_added_packed: u64,
+}
+
+/// Un élément d'une version. `path` est le chemin dans le dépôt, avec des `/`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Entry {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub path: String,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub mtime: String,
+}
+
 /// Emplacement de restic : `BACKUPME_RESTIC`, sinon à côté de l'exécutable.
 pub fn default_binary() -> PathBuf {
     if let Some(p) = std::env::var_os("BACKUPME_RESTIC") {
@@ -61,6 +151,9 @@ pub fn default_binary() -> PathBuf {
         .unwrap_or_else(|| file.into())
 }
 
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 #[derive(Debug, Clone)]
 pub struct Restic {
     binary: PathBuf,
@@ -74,7 +167,33 @@ impl Restic {
     }
 
     fn command(&self) -> Command {
-        let mut c = Command::new(&self.binary);
+        self.configure(Command::new(&self.binary))
+    }
+
+    /// Pour un long travail : laisse la priorité et la moitié des processeurs
+    /// aux autres programmes.
+    fn quiet_command(&self) -> Command {
+        #[cfg(unix)]
+        let mut c = {
+            let mut c = Command::new("/usr/bin/nice");
+            c.args(["-n", "10"]).arg(&self.binary);
+            self.configure(c)
+        };
+        #[cfg(windows)]
+        let mut c = {
+            use std::os::windows::process::CommandExt;
+            const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+            let mut c = self.command();
+            c.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+            c
+        };
+        let cores = thread::available_parallelism().map_or(1, |n| n.get());
+        c.env("GOMAXPROCS", (cores / 2).max(1).to_string())
+            .env("RESTIC_PROGRESS_FPS", "2");
+        c
+    }
+
+    fn configure(&self, mut c: Command) -> Command {
         // Les réglages restic de l'ordinateur ne doivent pas changer nos sauvegardes.
         for (key, _) in std::env::vars_os() {
             if key.to_string_lossy().to_uppercase().starts_with("RESTIC_") {
@@ -85,7 +204,6 @@ impl Restic {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             c.creation_flags(CREATE_NO_WINDOW);
         }
         c
@@ -133,7 +251,14 @@ impl Repository<'_> {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        let mut c = self.restic.command();
+        self.prepare(self.restic.command(), args)
+    }
+
+    fn prepare<I, S>(&self, mut c: Command, args: I) -> Command
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
         // Par l'environnement, et non en argument, que tous les comptes peuvent lire.
         c.env("RESTIC_PASSWORD", self.password)
             .arg("--repo")
@@ -230,6 +355,261 @@ impl Repository<'_> {
     }
 }
 
+impl Repository<'_> {
+    /// Vérifie le mot de passe et la présence du dépôt.
+    pub fn open(&self) -> Result<(), Error> {
+        self.run(["cat", "config"]).map(drop)
+    }
+
+    /// Ajoute une clé qui ouvre aussi le dépôt.
+    pub fn add_key(&self, key: &str, user: &str, work: &Path) -> Result<(), Error> {
+        // restic ne lit une nouvelle clé que dans un fichier. Celui-ci est
+        // réservé à ce compte et effacé aussitôt.
+        let file = temporary(work, key.as_bytes())?;
+        self.run([
+            OsStr::new("key"),
+            OsStr::new("add"),
+            OsStr::new("--user"),
+            OsStr::new(user),
+            OsStr::new("--new-password-file"),
+            file.path().as_os_str(),
+        ])
+        .map(drop)
+    }
+
+    /// Retire les verrous laissés par un travail interrompu.
+    pub fn unlock(&self) -> Result<(), Error> {
+        self.run(["unlock"]).map(drop)
+    }
+
+    pub fn snapshots(&self) -> Result<Vec<Snapshot>, Error> {
+        parse(&self.run(["snapshots"])?.stdout)
+    }
+
+    /// Contenu direct du dossier `path` d'une version.
+    pub fn list(&self, snapshot: &str, path: &str) -> Result<Vec<Entry>, Error> {
+        let out = self.run(["ls", "--", snapshot, path])?;
+        let mut entries = Vec::new();
+        for line in out.stdout.split(|b| *b == b'\n') {
+            if has_type(line, "node") {
+                let e: Entry = parse(line)?;
+                if e.path != path {
+                    entries.push(e);
+                }
+            }
+        }
+        Ok(entries)
+    }
+
+    /// Sauvegarde les fichiers choisis. `work` reçoit des listes temporaires.
+    pub fn backup_plan(
+        &self,
+        plan: &Plan,
+        work: &Path,
+        cancel: &AtomicBool,
+        on_progress: &mut dyn FnMut(Progress),
+    ) -> Result<BackupReport, Error> {
+        #[derive(Deserialize)]
+        struct Summary {
+            snapshot_id: String,
+            total_files_processed: u64,
+            total_bytes_processed: u64,
+            #[serde(default)]
+            data_added_packed: u64,
+        }
+        let mut sources = Vec::new();
+        for s in &plan.sources {
+            sources.extend_from_slice(s.as_os_str().as_encoded_bytes());
+            sources.push(0);
+        }
+        let sources = temporary(work, &sources)?;
+        let excludes = temporary(work, lines(&plan.excludes).as_bytes())?;
+        let names = temporary(work, lines(&plan.name_excludes).as_bytes())?;
+        let mut c = self.prepare(
+            self.restic.quiet_command(),
+            ["backup", "--tag", "backupme", "--group-by", "host"],
+        );
+        c.arg("--files-from-raw")
+            .arg(sources.path())
+            .arg("--exclude-file")
+            .arg(excludes.path())
+            .arg("--iexclude-file")
+            .arg(names.path());
+        let done = follow(c, cancel, on_progress)?;
+        // Code 3 : la version est créée, mais des fichiers n'ont pas pu être lus.
+        let mut problems = done.problems;
+        if done.status.code() == Some(3) {
+            problems.count = problems.count.max(1);
+        } else {
+            check_status(done.status, &done.stderr)?;
+        }
+        let line = done
+            .summary
+            .ok_or_else(|| Error::UnexpectedOutput("aucun résumé".into()))?;
+        let s: Summary = parse(line.as_bytes())?;
+        Ok(BackupReport {
+            snapshot_id: s.snapshot_id,
+            files: s.total_files_processed,
+            bytes: s.total_bytes_processed,
+            added: s.data_added_packed,
+            problems,
+        })
+    }
+
+    /// Restaure `names`, pris dans le dossier `parent` d'une version, vers
+    /// `target`, puis relit ce qui a été écrit. Sans nom, restaure tout le dossier.
+    #[allow(clippy::too_many_arguments)]
+    pub fn restore_items(
+        &self,
+        snapshot: &str,
+        parent: &str,
+        names: &[String],
+        target: &Path,
+        work: &Path,
+        cancel: &AtomicBool,
+        on_progress: &mut dyn FnMut(Progress),
+    ) -> Result<Problems, Error> {
+        let patterns: Vec<String> = names
+            .iter()
+            .map(|n| format!("/{}", crate::selection::escape(n, false)))
+            .collect();
+        let includes = temporary(work, lines(&patterns).as_bytes())?;
+        let mut c = self.prepare(self.restic.quiet_command(), ["restore", "--verify"]);
+        c.arg("--target").arg(target);
+        if !names.is_empty() {
+            c.arg("--include-file").arg(includes.path());
+        }
+        c.arg("--").arg(format!("{snapshot}:{parent}"));
+        let done = follow(c, cancel, on_progress)?;
+        if done.problems.count == 0 {
+            check_status(done.status, &done.stderr)?;
+        } else if done.stderr.to_lowercase().contains("no space left") {
+            return Err(Error::DiskFull);
+        }
+        Ok(done.problems)
+    }
+}
+
+fn lines(items: &[String]) -> String {
+    items.iter().map(|i| format!("{i}\n")).collect()
+}
+
+fn temporary(work: &Path, content: &[u8]) -> Result<tempfile::NamedTempFile, Error> {
+    let write = || {
+        fs::create_dir_all(work)?;
+        let mut f = tempfile::NamedTempFile::new_in(work)?;
+        f.write_all(content)?;
+        f.flush()?;
+        Ok(f)
+    };
+    write().map_err(Error::Start)
+}
+
+struct Finished {
+    status: ExitStatus,
+    stderr: String,
+    summary: Option<String>,
+    problems: Problems,
+}
+
+/// Lance restic, transmet sa progression et l'arrête sur demande.
+fn follow(
+    mut c: Command,
+    cancel: &AtomicBool,
+    on_progress: &mut dyn FnMut(Progress),
+) -> Result<Finished, Error> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
+    let mut child = c
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(Error::Start)?;
+    let (send, lines) = mpsc::channel();
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    let readers = [
+        out.map(|s| read_lines(Box::new(s), false, send.clone())),
+        err.map(|s| read_lines(Box::new(s), true, send)),
+    ];
+    let (mut summary, mut stderr, mut problems) = (None, String::new(), Problems::default());
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::Cancelled);
+        }
+        let (is_err, line) = match lines.recv_timeout(Duration::from_millis(200)) {
+            Ok(l) => l,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        if let Some(text) = problem(&line) {
+            problems.add(text);
+        }
+        if is_err {
+            // La fin du message suffit pour expliquer un échec.
+            if stderr.len() < 64 * 1024 {
+                stderr.push_str(&line);
+                stderr.push('\n');
+            }
+        } else if has_type(line.as_bytes(), "status") {
+            if let Ok(p) = serde_json::from_str(&line) {
+                on_progress(p);
+            }
+        } else if has_type(line.as_bytes(), "summary") {
+            summary = Some(line);
+        }
+    }
+    for r in readers.into_iter().flatten() {
+        let _ = r.join();
+    }
+    Ok(Finished {
+        status: child.wait().map_err(Error::Start)?,
+        stderr,
+        summary,
+        problems,
+    })
+}
+
+fn read_lines(
+    stream: Box<dyn Read + Send>,
+    is_err: bool,
+    send: mpsc::Sender<(bool, String)>,
+) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        for line in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
+            let line = String::from_utf8_lossy(&line).trim_end().to_owned();
+            if send.send((is_err, line)).is_err() {
+                return;
+            }
+        }
+    })
+}
+
+/// Texte d'une erreur qui touche un fichier, sans arrêter tout le travail.
+fn problem(line: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Detail {
+        message: String,
+    }
+    #[derive(Deserialize)]
+    struct Message {
+        message_type: String,
+        error: Detail,
+        #[serde(default)]
+        item: String,
+    }
+    let m: Message = serde_json::from_str(line).ok()?;
+    (m.message_type == "error").then(|| {
+        if m.item.is_empty() || m.error.message.contains(&m.item) {
+            m.error.message
+        } else {
+            format!("{} : {}", m.item, m.error.message)
+        }
+    })
+}
+
 fn has_type(line: &[u8], wanted: &str) -> bool {
     #[derive(Deserialize)]
     struct Message {
@@ -243,12 +623,22 @@ fn parse<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, Error> {
 }
 
 fn succeed(out: Output) -> Result<Output, Error> {
-    match out.status.code() {
-        Some(0) => Ok(out),
+    check_status(out.status, &String::from_utf8_lossy(&out.stderr))?;
+    Ok(out)
+}
+
+fn check_status(status: ExitStatus, stderr: &str) -> Result<(), Error> {
+    let lower = stderr.to_lowercase();
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(10) => Err(Error::RepositoryMissing),
         Some(12) => Err(Error::WrongPassword),
+        _ if lower.contains("no space left") || lower.contains("not enough space") => {
+            Err(Error::DiskFull)
+        }
         code => Err(Error::Failed {
             code,
-            message: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+            message: stderr.trim().to_owned(),
         }),
     }
 }

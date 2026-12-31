@@ -1,7 +1,8 @@
+.help { max-width: 760px; }
 .help nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; background: none; color: inherit; }
-.help nav button { min-height: 40px; margin: 0; padding: 0 14px; border-color: #b4c2be; background: #fff; color: var(--ink); }
+.help nav button { min-height: 40px; margin: 0; padding: 0 14px; border: 1px solid #b4c2be; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .help nav button[aria-current] { border-color: var(--teal); background: var(--teal); color: #fff; }
-.help article { margin-top: 24px; outline: none; overflow-wrap: anywhere; }
+.help article { color: var(--ink); margin-top: 24px; outline: none; overflow-wrap: anywhere; }
 .help h1 { font-size: 28px; }
 .help h2 { margin: 32px 0 0; font-size: 20px; }
 .help h3 { margin: 22px 0 0; font-size: 16px; }

@@ -2,6 +2,30 @@
 
 Find the message you see, then follow the steps in order.
 
+## Vault not found
+
+The backup drive is probably unplugged. Plug it in, then try again. On Windows, also check that its letter has not changed. If it has, open the backup with **Open another backup…** in **Restore**.
+
+## Not enough space
+
+BackupMe stops before filling the drive and deletes nothing. Free some space, or create a new backup on a larger drive.
+
+## Some files could not be read
+
+Click **See the list**. The most common causes:
+
+- a file open in another program, especially on Windows: close it, then run the backup again;
+- an unplugged drive;
+- on a Mac, a folder you refused access to: open **System Settings**, **Privacy & Security**, then **Full Disk Access**, and add BackupMe.
+
+## The password is rejected
+
+Check the Caps Lock key and check **Show**. You can also enter the recovery key in the same place, with or without dashes. Without either, the vault cannot be opened.
+
+## This computer does not have the key to this vault
+
+BackupMe keeps a key in the system keychain so it does not ask for the password at every backup. If it is missing, enter the password. On Linux, a keychain such as GNOME Keyring or KWallet is needed, otherwise the password is asked every time.
+
 ## The service is not responding
 
 1. Click **Check again**. Right after start-up, the service may need a moment.

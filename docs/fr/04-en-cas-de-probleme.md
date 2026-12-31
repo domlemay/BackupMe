@@ -2,6 +2,30 @@
 
 Cherchez le message que vous voyez, puis suivez les étapes dans l'ordre.
 
+## Coffre introuvable
+
+Le disque de sauvegarde est probablement débranché. Branchez-le, puis réessayez. Sous Windows, vérifiez aussi que sa lettre n'a pas changé. Si elle a changé, ouvrez la sauvegarde avec **Ouvrir une autre sauvegarde…** dans **Restaurer**.
+
+## Il manque de la place
+
+BackupMe s'arrête avant de remplir le disque et n'efface rien. Libérez de l'espace, ou créez une nouvelle sauvegarde sur un disque plus grand.
+
+## Des fichiers n'ont pas pu être lus
+
+Cliquez sur **Voir la liste**. Les causes les plus courantes :
+
+- un fichier ouvert dans un autre programme, surtout sous Windows : fermez-le, puis relancez la sauvegarde;
+- un disque débranché;
+- sur un Mac, un dossier dont vous avez refusé l'accès : ouvrez **Réglages Système**, **Confidentialité et sécurité**, puis **Accès complet au disque**, et ajoutez BackupMe.
+
+## Le mot de passe est refusé
+
+Vérifiez la touche de verrouillage des majuscules et cochez **Afficher**. Vous pouvez aussi entrer la clé de récupération au même endroit, avec ou sans tirets. Sans l'un ni l'autre, le coffre ne peut pas être ouvert.
+
+## Cet ordinateur n'a pas la clé de ce coffre
+
+BackupMe garde une clé dans le trousseau du système pour ne pas redemander le mot de passe à chaque sauvegarde. Si elle manque, entrez le mot de passe. Sous Linux, il faut un trousseau comme GNOME Keyring ou KWallet, sinon le mot de passe sera demandé chaque fois.
+
 ## Le service ne répond pas
 
 1. Cliquez sur **Vérifier de nouveau**. Juste après l'allumage, le service peut prendre un moment à démarrer.

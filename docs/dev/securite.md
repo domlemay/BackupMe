@@ -18,6 +18,10 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 | Connexions réseau refusées sur le canal Windows | `platform.rs` |
 | Données lisibles seulement par le système et les administrateurs | `install.rs` |
 | Taille des requêtes et nombre de connexions limités | `server.rs` |
+| Mot de passe jamais enregistré. Le coffre a trois clés : mot de passe, clé de récupération et clé de l'ordinateur | `backups.rs` |
+| Clé de l'ordinateur gardée par le trousseau du système | `app/src-tauri` |
+| Mot de passe exigé pour restaurer et pour retirer une sauvegarde | `backups.rs`, `app/src-tauri` |
+| Restauration dans un dossier d'attente, sans rien remplacer par défaut | `vault.rs` |
 | Réglages `RESTIC_*` de l'ordinateur ignorés | `restic.rs` |
 | Empreinte SHA-256 de restic vérifiée au téléchargement | `scripts/fetch-restic.mjs` |
 | Restrictions systemd, dont `NoNewPrivileges` | `install.rs` |
@@ -25,6 +29,8 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 ## Limites connues
 
 - L'identité de l'appelant n'est pas encore vérifiée sur le canal local.
+- restic ne lit une nouvelle clé que dans un fichier. La clé de récupération et celle de l'ordinateur passent par un fichier temporaire réservé au compte, effacé aussitôt.
+- Tout programme lancé par la même personne peut demander la clé de l'ordinateur au trousseau, et donc lire ses sauvegardes sans mot de passe.
 - Un client muet peut garder une connexion ouverte sous Windows, faute de délai d'attente.
 - Les programmes ne sont pas signés. La signature est prévue à la version 1.0.
 - Un administrateur de l'ordinateur peut toujours lire ce que le service peut lire.

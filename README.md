@@ -4,7 +4,7 @@ Application de bureau pour sauvegarder automatiquement des fichiers et des dossi
 
 *Desktop application for automatic file and folder backups on Windows, macOS and Linux. [English documentation](docs/en/01-quick-start.md).*
 
-> **État : étape 1 sur 8, fondations.** L'application ne sauvegarde pas encore vos fichiers. Elle prouve qu'un service en arrière-plan peut sauvegarder et restaurer un dossier témoin sur les trois systèmes. Il n'y a pas encore d'installateur à télécharger.
+> **État : étape 2 sur 8, sauvegarder et restaurer.** L'application sauvegarde les fichiers choisis dans un coffre chiffré sur un disque local, à la main, et les restaure. L'horaire automatique est la prochaine étape. Il n'y a pas encore d'installateur public.
 
 ## Documentation
 

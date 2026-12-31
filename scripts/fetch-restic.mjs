@@ -1,7 +1,7 @@
 // Télécharge la version fixée de restic et vérifie son empreinte avant de l'installer dans vendor/restic.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -45,4 +45,10 @@ if (windows) {
   chmodSync(output, 0o755);
 }
 rmSync(packed);
+
+// Tauri range restic à côté de la fenêtre, s'il porte le nom de la plateforme.
+const triple = /host: (\S+)/.exec(execFileSync("rustc", ["-vV"], { encoding: "utf8" }))[1];
+const sidecar = join(dir, "..", "..", "app", "src-tauri", "binaries");
+mkdirSync(sidecar, { recursive: true });
+copyFileSync(output, join(sidecar, `restic-${triple}${windows ? ".exe" : ""}`));
 console.log(output);

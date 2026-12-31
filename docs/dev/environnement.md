@@ -11,7 +11,7 @@
 ## Première compilation
 
 ```sh
-node scripts/fetch-restic.mjs        # restic 0.20.0 dans vendor/restic, empreinte vérifiée
+node scripts/fetch-restic.mjs        # restic 0.20.0, empreinte vérifiée, pour le service et la fenêtre
 cargo build                          # crates/core et crates/service
 cd app && npm ci
 ```
@@ -77,7 +77,7 @@ Sans `--include-ignored`, les tests qui demandent restic sont sautés.
 | Tâche | Contenu |
 | --- | --- |
 | Service, sur Windows, macOS et Linux | Format, clippy, tests avec restic, puis installation réelle, essai, réinstallation et retrait |
-| Fenêtre, sur Windows, macOS et Linux | Compilation Tauri et clippy |
+| Fenêtre, sur Windows, macOS et Linux | Types et composants Svelte, compilation Tauri, paquet d'essai et clippy |
 | Documentation | Liens, index et pages présentes dans les deux langues |
 
 Le service compilé reste téléchargeable 14 jours dans la page de chaque exécution, pour les essais à la main. `scripts/essai-mac/essai.sh` guide l'essai sur un Mac, y compris l'accès complet au disque.

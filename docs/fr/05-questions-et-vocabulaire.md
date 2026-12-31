@@ -2,9 +2,13 @@
 
 ## Questions fréquentes
 
-### Est-ce que BackupMe sauvegarde mes fichiers en ce moment ?
+### Est-ce que BackupMe sauvegarde mes fichiers tout seul ?
 
-Non. Cette version fait seulement un essai sur un dossier témoin.
+Pas encore. Il sauvegarde quand vous cliquez sur **Sauvegarder maintenant**. L'horaire automatique arrive à la prochaine étape.
+
+### Puis-je ouvrir le coffre sans BackupMe ?
+
+Oui, avec restic, un logiciel libre. Le fichier `LISEZ-MOI.txt` rangé à côté du coffre donne la commande.
 
 ### Est-ce que BackupMe est gratuit ?
 
@@ -16,7 +20,7 @@ Non. Cette version n'envoie rien sur Internet et ne recueille aucune donnée sur
 
 ### Est-ce que BackupMe ralentit l'ordinateur ?
 
-Le service attend sans rien faire et ne fait qu'un travail à la fois. Sous macOS et Linux, il tourne aussi avec une priorité basse.
+Très peu. Une sauvegarde tourne avec une priorité basse et laisse au moins la moitié du processeur aux autres programmes. Un seul travail se fait à la fois.
 
 ### Pourquoi le service a-t-il besoin des droits d'administrateur ?
 
@@ -24,7 +28,7 @@ Pour démarrer avec l'ordinateur et pouvoir lire les dossiers de tous les compte
 
 ### Puis-je fermer la fenêtre ?
 
-Oui. Le service continue sans elle.
+Oui, sauf pendant une sauvegarde ou une restauration : fermer la fenêtre l'arrête. BackupMe vous le demande d'abord.
 
 ### Est-ce que BackupMe pourra sauvegarder tout le système ?
 
