@@ -55,6 +55,7 @@ function sample(lang) {
     runs: [],
     options: { schedule: daily, keep: "history", when_full: "stop", reserve: 0, paused: false },
     checked: at(-3, "20:06"),
+    copies: [],
     damaged: false,
     alerts: [],
     space: { ...disk, reserved: 0 },
@@ -72,8 +73,12 @@ function sample(lang) {
     run(-6, "20:00", 1510, 24800),
   ];
   const size = { files: 18204, bytes: 212 * GB };
+  const copies = [
+    { id: "c1", folder: `${home}\\OneDrive\\BackupMe\\${work}`, when: { every: "backup" }, done: at(-1, "20:04"), error: null },
+    { id: "c2", folder: `F:\\BackupMe\\${work}, archives`, when: { every: "month", keep: 6 }, done: at(-13, "20:05"), error: null },
+  ];
   const rows = [
-    row("travail", work, { runs: workRuns }),
+    row("travail", work, { runs: workRuns, copies }),
     row("photos", photos, {
       runs: [1, 2, 3, 4].map((n) => run(-7 * n, "14:00", 420, 2300 / n, size)),
       options: { schedule: { every: "week", weekday: 4, hour: 14, minute: 0 }, keep: "history", when_full: "stop", reserve: 0, paused: false },
@@ -176,6 +181,7 @@ function sample(lang) {
           { mount: "C:\\", name: "Windows", free: 186 * GB, total: 512 * GB, removable: false },
           { mount: "E:\\", name: "Archives", ...disk, removable: true },
         ],
+        clouds: [{ name: "OneDrive", path: `${home}\\OneDrive` }],
       },
       destination: { folder: place, ...disk, same_disk: false, in_use: false },
       // Un exemple qui se voit : cette clé n'ouvre rien.
@@ -208,7 +214,7 @@ function sample(lang) {
       ...inside.map(([n, s]) => [`${home}\\Documents\\${n}`, s * GB]),
     ]),
     service: {
-      status: { type: "status", service_version: "0.3.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
+      status: { type: "status", service_version: "0.4.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
       check_access: {
         type: "access",
         folders: ["Desktop", "Documents", "Downloads"].map((f) => ({ folder: f, readable: 1, denied: 0 })),
@@ -278,6 +284,14 @@ const shots = [
   { name: "creer-4-horaire", go: (p, d) => wizard(p, d, 3) },
   { name: "creer-5-resume", go: (p, d) => wizard(p, d, 4) },
   { name: "details", go: (p) => p.locator(".title").first().click() },
+  {
+    name: "copies",
+    go: async (p) => {
+      await p.locator(".title").first().click();
+      await p.locator("section.stack", { has: p.locator(".path") }).evaluate((e) => (e.style.padding = "20px"));
+    },
+    only: (p) => p.locator("section.stack", { has: p.locator(".path") }),
+  },
   {
     name: "probleme",
     change: (d) => (d.replies.get_overview.backups = [d.broken]),

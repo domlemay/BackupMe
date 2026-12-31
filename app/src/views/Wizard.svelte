@@ -4,6 +4,7 @@
     api,
     failure,
     type Backup,
+    type Cloud,
     type Destination,
     type Disk,
     type FileEntry,
@@ -15,8 +16,10 @@
   import { bytes, errorText, number, scheduleText, t } from "../i18n";
   import Bar from "../parts/Bar.svelte";
   import Icon from "../parts/Icon.svelte";
+  import PlacePicker from "../parts/PlacePicker.svelte";
   import ScheduleForm from "../parts/ScheduleForm.svelte";
   import Tree from "../parts/Tree.svelte";
+  import { diskName } from "../places";
   import { baseName, join, sources, type Rules } from "../rules";
   import { Sizes } from "../sizes.svelte";
 
@@ -51,6 +54,7 @@
   let showHidden = $state(false);
   let roots = $state.raw<{ entry: FileEntry; home: boolean }[]>([]);
   let disks = $state.raw<Disk[]>([]);
+  let clouds = $state.raw<Cloud[]>([]);
   let total = $state.raw<Size | null>(null);
 
   let folder = $state("");
@@ -96,6 +100,7 @@
   async function start(): Promise<void> {
     const p = await api.places();
     disks = p.disks;
+    clouds = p.clouds;
     const root = (path: string, label: string, home: boolean, size = 0) => ({
       home,
       entry: { name: label, path, folder: true, hidden: false, size },
@@ -113,13 +118,6 @@
     key = await api.newRecoveryKey();
   }
   void start().catch(show);
-
-  function diskName(d: Disk): string {
-    const label = d.name.startsWith("/dev/") ? "" : d.name;
-    if (d.mount === "/") return label || w.systemDisk;
-    const short = /^[A-Za-z]:/.test(d.mount) ? d.mount.slice(0, 2) : baseName(d.mount);
-    return label && label !== short ? `${label} (${short})` : short;
-  }
 
   function show(e: unknown): void {
     error = errorText(failure(e));
@@ -161,11 +159,6 @@
       .filter((d) => folder.startsWith(d.mount))
       .sort((a, b) => b.mount.length - a.mount.length)[0]?.mount,
   );
-
-  async function browse(): Promise<void> {
-    const picked = await api.pickFolder().catch(show);
-    if (picked) folder = picked;
-  }
 
   async function next(): Promise<void> {
     error = "";
@@ -304,24 +297,7 @@
       <p>{w.destinationIntro}</p>
     </header>
     <section class="panel">
-      <div class="row">
-        <label class="field grow">
-          {w.disk}
-          <select
-            value={currentDisk}
-            onchange={(e) => (folder = join(e.currentTarget.value, "BackupMe"))}
-          >
-            {#each disks as d (d.mount)}
-              <option value={d.mount}>{diskName(d)}, {w.freeOf(bytes(d.free), bytes(d.total))}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="field grow">
-          {w.folder}
-          <input type="text" bind:value={folder} spellcheck="false" />
-        </label>
-        <button type="button" class="secondary" onclick={() => void browse()}>{t.ui.browse}</button>
-      </div>
+      <PlacePicker bind:folder {disks} {clouds} />
       {#if place?.free != null && place.total}
         <div class="space">
           <strong>{w.freeOf(bytes(place.free), bytes(place.total))}</strong>
@@ -398,7 +374,7 @@
       <p>{w.summaryIntro}</p>
     </header>
     <section class="card summary">
-      {#each [{ label: w.summary.files, value: `${name.trim()}, ${total ? bytes(total.bytes) : w.computing}`, detail: `${w.chosen(chosen.length)} : ${chosen.map(baseName).slice(0, 6).join(", ")}${chosen.length > 6 ? "…" : ""}`, to: 0 }, { label: w.summary.destination, value: disks.find((d) => d.mount === currentDisk) ? diskName(disks.find((d) => d.mount === currentDisk)!) : folder, detail: place?.folder ?? folder, to: 1 }, { label: w.summary.protection, value: w.protectionValue, detail: w.protectionDetail, to: 2 }, { label: w.summary.schedule, value: scheduleText(options.schedule), detail: options.schedule.every === "manual" ? "" : t.schedule.catchUp, to: 3 }, { label: w.summary.keep, value: t.schedule.keepShort[options.keep], detail: `${t.schedule.fullTitle} : ${t.schedule.full[options.when_full]}`, to: 3 }] as line (line.label)}
+      {#each [{ label: w.summary.files, value: `${name.trim()}, ${total ? bytes(total.bytes) : w.computing}`, detail: `${w.chosen(chosen.length)} : ${chosen.map(baseName).slice(0, 6).join(", ")}${chosen.length > 6 ? "…" : ""}`, to: 0 }, { label: w.summary.destination, value: clouds.find((c) => folder.startsWith(c.path))?.name ?? (disks.find((d) => d.mount === currentDisk) ? diskName(disks.find((d) => d.mount === currentDisk)!) : folder), detail: place?.folder ?? folder, to: 1 }, { label: w.summary.protection, value: w.protectionValue, detail: w.protectionDetail, to: 2 }, { label: w.summary.schedule, value: scheduleText(options.schedule), detail: options.schedule.every === "manual" ? "" : t.schedule.catchUp, to: 3 }, { label: w.summary.keep, value: t.schedule.keepShort[options.keep], detail: `${t.schedule.fullTitle} : ${t.schedule.full[options.when_full]}`, to: 3 }] as line (line.label)}
         <div class="line">
           <span class="what">{line.label}</span>
           <div class="grow"><strong>{line.value}</strong><span>{line.detail}</span></div>

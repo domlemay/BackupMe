@@ -32,9 +32,18 @@ L'encadré vert calcule l'espace requis à mesure que vous cochez.
 
 ### 2. Destination
 
-Choisissez un disque et un dossier. BackupMe y crée un sous-dossier au nom de la sauvegarde. Un avertissement s'affiche si le disque contient aussi vos fichiers ou s'il n'y a pas assez de place.
+Choisissez un endroit et un dossier. BackupMe y crée un sous-dossier au nom de la sauvegarde. Un avertissement s'affiche si le disque contient aussi vos fichiers ou s'il n'y a pas assez de place.
 
 ![Étape 2 : le choix du disque et du dossier, avec l'espace libre](../images/fr/creer-2-destination.webp)
+
+| Endroit | À savoir |
+| --- | --- |
+| Disque ou clé USB | Le plus simple. BackupMe peut y écrire même si personne n'a ouvert de session |
+| Cloud : OneDrive, Dropbox, iCloud ou Google Drive | BackupMe écrit dans le dossier du cloud sur votre ordinateur, puis le cloud l'envoie. La sauvegarde occupe donc aussi de la place sur l'ordinateur |
+| Bibliothèque SharePoint | Synchronisez-la d'abord avec OneDrive, puis choisissez son dossier avec **Parcourir…** |
+| NAS ou dossier partagé | Connectez-le d'abord dans l'explorateur de fichiers ou le Finder, puis choisissez-le avec **Parcourir…**. Sous Windows, une adresse comme `\\NAS\Sauvegardes` convient aussi |
+
+> **Cloud et NAS : gardez votre session ouverte.** Un NAS est relié à votre session, et l'envoi vers un cloud aussi. Si personne n'a ouvert de session à l'heure prévue, la sauvegarde vers un NAS échoue et sera reprise plus tard. BackupMe ne peut pas confirmer que le cloud a fini l'envoi : vérifiez-le dans l'icône du cloud.
 
 ### 3. Protection
 
@@ -101,9 +110,37 @@ Cliquez sur **Détails** pour voir l'historique, l'horaire et l'espace libre.
 
 Une fois par semaine, BackupMe relit une partie du coffre pour vérifier que vos fichiers sont encore intacts. Tout est relu en 12 semaines.
 
+### Garder des copies ailleurs
+
+Une sauvegarde sur un seul disque disparaît avec ce disque. Dans **Détails**, la section **Copies ailleurs** permet d'en garder d'autres exemplaires.
+
+1. Cliquez sur **Ajouter une copie**.
+2. Choisissez l'endroit, sur un autre disque que la sauvegarde principale.
+3. Choisissez le moment, puis cliquez sur **Ajouter**.
+
+| Moment | Ce qui est gardé |
+| --- | --- |
+| Après chaque sauvegarde | Le même contenu que la sauvegarde principale. Une version effacée de l'une l'est aussi de l'autre |
+| Une copie complète par mois | Un dossier par mois, que rien ne modifie ensuite. Les plus vieux sont effacés au-delà du nombre de mois choisi |
+
+La première copie se fait à la prochaine sauvegarde. Une copie qui échoue, par exemple parce que son disque est débranché, n'empêche pas la sauvegarde principale de réussir. BackupMe vous avertit et réessaie à la sauvegarde suivante.
+
+![La section Copies ailleurs, avec une copie à jour et une copie du mois](../images/fr/copies.webp)
+
+### Copier tout de suite sur une clé USB
+
+1. Branchez la clé ou le disque.
+2. Dans **Détails**, cliquez sur **Copier sur un disque** et choisissez l'endroit.
+3. Laissez **Vérifier la copie** coché pour que tout soit relu, puis cliquez sur **Copier maintenant**.
+4. Attendez le message de fin, puis éjectez la clé avant de la débrancher.
+
+La clé contient alors toute la sauvegarde, avec ses versions. Refaire la copie sur la même clé n'ajoute que les changements. BackupMe ne copie jamais sur une clé sans que vous le demandiez.
+
+Chaque copie s'ouvre comme la sauvegarde principale : dans **Restaurer**, choisissez **Ouvrir une autre sauvegarde…**, puis entrez le même mot de passe ou la même clé de récupération.
+
 ## Voir l'historique
 
-**Historique** montre chaque action faite par vous ou par BackupMe, de la plus récente à la plus ancienne : sauvegardes, restaurations, ménage des anciennes versions, contrôles du coffre et changements de réglages.
+**Historique** montre chaque action faite par vous ou par BackupMe, de la plus récente à la plus ancienne : sauvegardes, copies, restaurations, ménage des anciennes versions, contrôles du coffre et changements de réglages.
 
 Les boutons du haut limitent la liste. **Problèmes** montre seulement ce qui a échoué, ce qui a été interrompu et ce qui a des fichiers manquants. Si vous avez plusieurs sauvegardes, le menu **Sauvegarde** permet d'en choisir une.
 

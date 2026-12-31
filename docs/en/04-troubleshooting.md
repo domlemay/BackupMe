@@ -8,6 +8,14 @@ The backup drive is probably unplugged. Plug it in, then try again. On Windows, 
 
 ![The Details screen when the vault is not found, with what to do](../images/en/probleme.webp)
 
+## A copy is out of date
+
+The main backup is not affected. In **Details**, the **Copies elsewhere** section gives the reason.
+
+1. Plug the drive of the copy back in. For a NAS, open its folder in File Explorer or the Finder to reconnect it.
+2. Click **Back up now**. The copy is made at the end.
+3. If that location no longer exists, click **Remove** next to the copy, then add another one.
+
 ## Not enough space
 
 BackupMe stops before filling the drive and deletes nothing without your approval. You have three choices:

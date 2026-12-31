@@ -32,9 +32,18 @@ The green box works out the space needed as you check items.
 
 ### 2. Destination
 
-Choose a drive and a folder. BackupMe creates a subfolder there with the name of the backup. A warning appears if the drive also holds your files or does not have enough space.
+Choose a location and a folder. BackupMe creates a subfolder there with the name of the backup. A warning appears if the drive also holds your files or does not have enough space.
 
 ![Step 2: choosing the drive and the folder, with the free space](../images/en/creer-2-destination.webp)
+
+| Location | Good to know |
+| --- | --- |
+| Drive or USB key | The simplest. BackupMe can write to it even when nobody is signed in |
+| Cloud: OneDrive, Dropbox, iCloud or Google Drive | BackupMe writes to the cloud's folder on your computer, then the cloud uploads it. The backup therefore takes up space on the computer too |
+| SharePoint library | Sync it with OneDrive first, then choose its folder with **Browse…** |
+| NAS or shared folder | Connect to it first in File Explorer or the Finder, then choose it with **Browse…**. On Windows, an address such as `\\NAS\Backups` works too |
+
+> **Cloud and NAS: stay signed in.** A NAS is connected to your session, and so is uploading to a cloud. If nobody is signed in at the planned time, a backup to a NAS fails and is tried again later. BackupMe cannot confirm that the cloud has finished uploading: check it in the cloud's icon.
 
 ### 3. Protection
 
@@ -101,9 +110,37 @@ Click **Details** to see the history, the schedule and the free space.
 
 Once a week, BackupMe reads back part of the vault to check that your files are still intact. All of it is read within 12 weeks.
 
+### Keep copies elsewhere
+
+A backup on a single drive disappears with that drive. In **Details**, the **Copies elsewhere** section lets you keep more of them.
+
+1. Click **Add a copy**.
+2. Choose the location, on another drive than the main backup.
+3. Choose when, then click **Add**.
+
+| When | What is kept |
+| --- | --- |
+| After each backup | The same content as the main backup. A version deleted from one is deleted from the other too |
+| One full copy a month | One folder a month, which nothing changes afterwards. The oldest are deleted beyond the number of months you choose |
+
+The first copy is made at the next backup. A copy that fails, for example because its drive is unplugged, does not stop the main backup from succeeding. BackupMe warns you and tries again at the next backup.
+
+![The Copies elsewhere section, with an up-to-date copy and a monthly copy](../images/en/copies.webp)
+
+### Copy to a USB key right away
+
+1. Plug in the key or drive.
+2. In **Details**, click **Copy to a drive** and choose the location.
+3. Leave **Verify the copy** checked so that everything is read back, then click **Copy now**.
+4. Wait for the message that it is finished, then eject the key before unplugging it.
+
+The key then holds the whole backup, with its versions. Copying to the same key again only adds the changes. BackupMe never copies to a key unless you ask.
+
+Every copy opens like the main backup: in **Restore**, choose **Open another backup…**, then enter the same password or recovery key.
+
 ## See the history
 
-**History** shows every action done by you or by BackupMe, newest first: backups, restores, cleaning up old versions, vault checks and changes to settings.
+**History** shows every action done by you or by BackupMe, newest first: backups, copies, restores, cleaning up old versions, vault checks and changes to settings.
 
 The buttons at the top narrow the list. **Problems** shows only what failed, what was interrupted and what has missing files. If you have several backups, the **Backup** menu lets you choose one.
 

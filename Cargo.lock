@@ -256,7 +256,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "backupme-account"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "interprocess",
  "libc",
@@ -266,7 +266,7 @@ dependencies = [
 
 [[package]]
 name = "backupme-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "backupme-account",
  "backupme-core",
@@ -285,7 +285,7 @@ dependencies = [
 
 [[package]]
 name = "backupme-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "backupme-account",
  "dunce",
@@ -302,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "backupme-service"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "backupme-account",
  "backupme-core",

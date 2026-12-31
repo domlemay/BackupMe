@@ -13,7 +13,8 @@ mod service;
 use backupme_core::{
     backups::{Backup, Backups, Destination, Error, Launch, NewBackup, Run, Secrets},
     client,
-    disks::{self, Disk},
+    copies::{Copy, When},
+    disks::{self, Cloud, Disk},
     explorer,
     journal::{self, Action, Entry},
     protocol::{Command, Response},
@@ -162,14 +163,18 @@ async fn call_service(command: Command) -> Result<Response, String> {
 struct Places {
     home: PathBuf,
     disks: Vec<Disk>,
+    clouds: Vec<Cloud>,
 }
 
 #[tauri::command]
 async fn places(app: AppHandle) -> Result<Places, Error> {
     work(app, |app, _| {
+        let home = app.path().home_dir().map_err(other)?;
+        let disks = disks::list();
         Ok(Places {
-            home: app.path().home_dir().map_err(other)?,
-            disks: disks::list(),
+            clouds: disks::clouds(&home, &disks),
+            home,
+            disks,
         })
     })
     .await
@@ -458,6 +463,58 @@ async fn run_backup(
     .await
 }
 
+/// Ajoute un endroit où copier la sauvegarde. La première copie se fait à la
+/// prochaine sauvegarde.
+#[tauri::command]
+async fn add_copy(app: AppHandle, id: String, folder: PathBuf, when: When) -> Result<Copy, Error> {
+    work(app, move |_, desk| {
+        desk.backups.add_copy(&id, &folder, when)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remove_copy(app: AppHandle, id: String, copy: String) -> Result<(), Error> {
+    work(app, move |app, desk| {
+        desk.backups.remove_copy(&id, &copy)?;
+        background::refresh(app);
+        Ok(())
+    })
+    .await
+}
+
+/// Copie tout de suite une sauvegarde sur un disque branché.
+#[tauri::command]
+async fn quick_copy(
+    app: AppHandle,
+    id: String,
+    folder: PathBuf,
+    verify: bool,
+) -> Result<PathBuf, Error> {
+    work(app, move |app, desk| {
+        let mut last = Instant::now();
+        desk.long_job(|flag| {
+            desk.backups
+                .quick_copy(&id, &folder, verify, flag, &mut |done, total| {
+                    if last.elapsed() < Duration::from_millis(200) && done < total {
+                        return;
+                    }
+                    last = Instant::now();
+                    show(
+                        app,
+                        Progress {
+                            percent_done: done as f64 / total.max(1) as f64,
+                            total_bytes: total,
+                            bytes_done: done,
+                            ..Progress::default()
+                        },
+                    );
+                })
+        })
+    })
+    .await
+}
+
 fn show(app: &AppHandle, p: Progress) {
     let _ = app.emit("progress", p);
 }
@@ -668,6 +725,9 @@ fn main() {
             forget_backup,
             run_backup,
             cancel_job,
+            add_copy,
+            remove_copy,
+            quick_copy,
             open_vault,
             close_vault,
             versions,

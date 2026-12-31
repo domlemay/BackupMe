@@ -8,7 +8,7 @@
   type Filter = keyof typeof h.filters;
   const filters = Object.keys(h.filters) as Filter[];
   // Le ménage et le contrôle font partie de la vie d'une sauvegarde.
-  const work: Action[] = ["backup", "clean", "check"];
+  const work: Action[] = ["backup", "clean", "check", "copy", "quick_copy"];
   // Pour ces actions, « Réussie » ne dirait rien de plus que leur nom.
   const long: Action[] = [...work, "restore"];
 
@@ -69,6 +69,7 @@
     if (e.error) out.push(errorText(e.error));
     if (e.state === "interrupted") out.push(h.interrupted);
     if (e.times > 1) out.push(h.times(e.times));
+    if (!e.files && e.added) out.push(h.copied(bytes(e.added)));
     if (e.files) {
       out.push(`${h.files(number(e.files), e.files === 1)}, ${t.home.added(bytes(e.added))}`);
     }

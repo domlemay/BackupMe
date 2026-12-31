@@ -6,7 +6,7 @@
 //! Aucun secret n'y entre, et un historique impossible à écrire n'empêche
 //! jamais une sauvegarde.
 
-use crate::backups::Error;
+use crate::{backups::Error, lock::Lock};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -28,10 +28,14 @@ pub enum Action {
     /// Vieilles versions effacées selon les réglages.
     Clean,
     Check,
+    /// Mise à jour d'une copie, après une sauvegarde.
+    Copy,
+    QuickCopy,
     Restore,
     DeleteVersion,
     EditFiles,
     EditOptions,
+    EditCopies,
     Pause,
     Resume,
     Remove,
@@ -223,11 +227,9 @@ impl Journal {
     }
 
     /// La fenêtre et le service écrivent dans le même historique.
-    fn lock(&self) -> io::Result<File> {
+    fn lock(&self) -> io::Result<Lock> {
         fs::create_dir_all(&self.dir)?;
-        let f = private().open(self.dir.join("historique.verrou"))?;
-        f.lock()?;
-        Ok(f)
+        Lock::wait(private().open(self.dir.join("historique.verrou"))?)
     }
 
     fn append(&self, e: &Entry) -> io::Result<()> {
