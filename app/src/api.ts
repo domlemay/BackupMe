@@ -56,6 +56,7 @@ export interface Preferences {
 export type Alert =
   | { kind: "failed"; error: Failure | null }
   | { kind: "late"; days: number }
+  | { kind: "copy_failed"; folder: string; error: Failure }
   | { kind: "damaged" }
   | { kind: "low_space"; free: number; total: number };
 export type TaskState =
@@ -74,10 +75,13 @@ export type Action =
   | "backup"
   | "clean"
   | "check"
+  | "copy"
+  | "quick_copy"
   | "restore"
   | "delete_version"
   | "edit_files"
   | "edit_options"
+  | "edit_copies"
   | "pause"
   | "resume"
   | "remove"
@@ -124,6 +128,7 @@ export interface Backup {
   options: Options;
   checked: string | null;
   damaged: boolean;
+  copies: Copy[];
 }
 export interface NewBackup {
   name: string;
@@ -144,6 +149,19 @@ export interface Disk {
   free: number;
   total: number;
   removable: boolean;
+}
+export interface Cloud {
+  name: string;
+  path: string;
+}
+export type CopyWhen = { every: "backup" } | { every: "month"; keep: number };
+/** Un autre endroit où la sauvegarde est copiée. */
+export interface Copy {
+  id: string;
+  folder: string;
+  when: CopyWhen;
+  done: string | null;
+  error: Failure | null;
 }
 export interface FileEntry {
   name: string;
@@ -203,7 +221,7 @@ export type Failure =
     };
 
 export const api = {
-  places: () => invoke<{ home: string; disks: Disk[] }>("places"),
+  places: () => invoke<{ home: string; disks: Disk[]; clouds: Cloud[] }>("places"),
   listFolder: (path: string) => invoke<FileEntry[]>("list_folder", { path }),
   measure: (token: string, selection: Selection) =>
     invoke<Size | null>("measure", { token, selection }),
@@ -231,6 +249,11 @@ export const api = {
     invoke<void>("update_selection", { id, selection }),
   forget: (id: string, password: string) => invoke<void>("forget_backup", { id, password }),
   run: (id: string, password: string | null) => invoke<Run | null>("run_backup", { id, password }),
+  addCopy: (id: string, folder: string, when: CopyWhen) =>
+    invoke<Copy>("add_copy", { id, folder, when }),
+  removeCopy: (id: string, copy: string) => invoke<void>("remove_copy", { id, copy }),
+  quickCopy: (id: string, folder: string, verify: boolean) =>
+    invoke<string>("quick_copy", { id, folder, verify }),
   cancel: () => invoke<void>("cancel_job"),
   openVault: (password: string, id: string | null, folder: string | null) =>
     invoke<void>("open_vault", { id, folder, password }),

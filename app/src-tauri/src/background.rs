@@ -45,6 +45,8 @@ struct Texts {
     failed_help: &'static str,
     late: fn(&str, i64) -> String,
     late_help: &'static str,
+    copy: fn(&str) -> String,
+    copy_help: &'static str,
     damaged: fn(&str) -> String,
     damaged_help: &'static str,
     low: fn(&str) -> String,
@@ -74,6 +76,9 @@ const FR: Texts = Texts {
         )
     },
     late_help: "Aucune sauvegarde n’a réussi depuis. Ouvrez BackupMe pour voir pourquoi.",
+    copy: |n| format!("Une copie de « {n} » n’est pas à jour"),
+    copy_help:
+        "La sauvegarde principale n’est pas touchée. Rebranchez le disque de la copie ou le NAS.",
     damaged: |n| format!("Le coffre de « {n} » est abîmé"),
     damaged_help: "Des données du coffre sont illisibles. Ouvrez BackupMe pour voir quoi faire.",
     low: |n| format!("Il reste peu d’espace pour « {n} »"),
@@ -103,6 +108,8 @@ const EN: Texts = Texts {
         )
     },
     late_help: "No backup has succeeded since. Open BackupMe to see why.",
+    copy: |n| format!("A copy of “{n}” is out of date"),
+    copy_help: "The main backup is not affected. Plug the drive of the copy or the NAS back in.",
     damaged: |n| format!("The vault of “{n}” is damaged"),
     damaged_help: "Some data in the vault cannot be read. Open BackupMe to see what to do.",
     low: |n| format!("Little space left for “{n}”"),
@@ -284,6 +291,7 @@ fn news(memory: &Memory, o: &Overview, t: &Texts, now: Instant) -> Vec<(String, 
                     ("failed", (t.failed)(name), help)
                 }
                 Alert::Late { days } => ("late", (t.late)(name, *days), t.late_help),
+                Alert::CopyFailed { .. } => ("copy", (t.copy)(name), t.copy_help),
                 Alert::Damaged => ("damaged", (t.damaged)(name), t.damaged_help),
                 Alert::LowSpace { .. } => ("low", (t.low)(name), t.low_help),
             };

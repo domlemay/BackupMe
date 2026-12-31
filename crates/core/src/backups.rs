@@ -467,9 +467,16 @@ impl Backups {
                 .iter()
                 .any(|s| disks::containing(&disks, s).is_some_and(|o| o.mount == d.mount))
         });
+        // Un dossier réseau n'est pas toujours dans la liste des disques.
+        let there = folder.ancestors().find(|a| a.is_dir());
+        let ask = |f: fn(&Path) -> io::Result<u64>| there.and_then(|t| f(t).ok());
         Ok(Destination {
-            free: disk.map(|d| d.free),
-            total: disk.map(|d| d.total),
+            free: disk
+                .map(|d| d.free)
+                .or_else(|| ask(|p| fs4::available_space(p))),
+            total: disk
+                .map(|d| d.total)
+                .or_else(|| ask(|p| fs4::total_space(p))),
             same_disk,
             in_use: !is_empty_or_absent(&folder),
             folder,

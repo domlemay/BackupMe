@@ -89,7 +89,7 @@
           {/if}
         </div>
 
-        {#each b.alerts as a (a.kind)}
+        {#each b.alerts as a (a)}
           <p class="notice">
             <Icon name="warn" /><span class="grow">{alertText(a)}</span>
             <button type="button" class="link" onclick={() => ondetail(b.id)}>{t.alerts.see}</button>

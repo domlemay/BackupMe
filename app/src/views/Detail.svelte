@@ -5,6 +5,7 @@
   import { refresh } from "../overview.svelte";
   import AskPassword from "../parts/AskPassword.svelte";
   import Bar from "../parts/Bar.svelte";
+  import Copies from "../parts/Copies.svelte";
   import Icon from "../parts/Icon.svelte";
   import Missing from "../parts/Missing.svelte";
   import ScheduleForm from "../parts/ScheduleForm.svelte";
@@ -61,6 +62,12 @@
         };
       if (a.kind === "late")
         return { title: t.alerts.late(a.days), text: t.alerts.safe, steps: t.alerts.steps.late };
+      if (a.kind === "copy_failed")
+        return {
+          title: t.alerts.copy_failed,
+          text: `${a.folder} : ${errorText(a.error)}`,
+          steps: t.alerts.steps.copy,
+        };
       if (a.kind === "low_space")
         return { title: t.alerts.low_space(bytes(a.free)), text: "", steps: t.alerts.steps.space };
       return { title: t.alerts.damaged, text: "", steps: t.alerts.steps.damaged };
@@ -134,7 +141,7 @@
   {#if work}<div class="stack"><Working {row} {work} /></div>{/if}
   {#if runs.errors[row.id]}<p class="bad" role="alert">{errorText(runs.errors[row.id]!)}</p>{/if}
 
-  {#each problems as p (p.title)}
+  {#each problems as p (p)}
     <section class="problem">
       <Icon name="warn" size={26} />
       <div class="grow">
@@ -175,6 +182,7 @@
         </div>
       {:else}<p>{t.home.never}</p>{/if}
       {#if last}<Missing problems={last.problems} />{/if}
+      <Copies {row} />
     </section>
 
     <aside>
