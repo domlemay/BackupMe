@@ -57,6 +57,16 @@ jobs:
           $S target/release/backupme-service uninstall
           sleep 2
           ! target/release/backupme-service status
+      - name: Garder le service pour les essais à la main
+        uses: actions/upload-artifact@v7
+        with:
+          name: service-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            target/release/backupme-service*
+            target/release/restic*
+            !target/release/*.d
+            !target/release/*.pdb
+          retention-days: 14
 
   app:
     name: Fenêtre (${{ matrix.os }})
