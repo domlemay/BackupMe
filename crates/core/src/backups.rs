@@ -5,7 +5,9 @@
 
 use crate::{
     alerts::Space,
-    disks, power,
+    disks,
+    journal::{self, Action, Entry, Journal, State},
+    power,
     restic::{Error as ResticError, Problems, Progress, Restic, Snapshot},
     selection::{temporary_folders, valid_name_pattern, Selection},
     settings::{Keep, Options, Preferences, WhenFull},
@@ -24,8 +26,10 @@ use std::{
 
 pub const MIN_PASSWORD: usize = 10;
 const HISTORY: usize = 30;
+/// Actions montrées au plus dans l'historique.
+const SHOWN: usize = 1000;
 /// Sous-dossier qui contient le dépôt restic.
-const VAULT_FOLDER: &str = "coffre";
+pub(crate) const VAULT_FOLDER: &str = "coffre";
 /// Fichier vide qui garde de la place sur le disque.
 const RESERVE_FILE: &str = "reserve.backupme";
 /// Le manque de place n'efface jamais les versions les plus récentes.
@@ -317,8 +321,65 @@ impl Backups {
     pub fn set_preferences(&self, p: Preferences) -> Result<(), Error> {
         let _guard = self.lock()?;
         let mut s = self.read()?;
-        s.preferences = p;
-        self.write(&s)
+        let old = std::mem::replace(&mut s.preferences, p);
+        self.write(&s)?;
+        let new = s.preferences;
+        if old == new {
+            return Ok(());
+        }
+        let action = match (old.paused_until == new.paused_until, new.paused_until) {
+            (true, _) => Action::Preferences,
+            (false, Some(_)) => Action::PauseAll,
+            (false, None) => Action::ResumeAll,
+        };
+        self.note(action, None);
+        Ok(())
+    }
+
+    fn journal(&self) -> Journal {
+        Journal::new(&self.dir)
+    }
+
+    /// Note une action réussie et instantanée.
+    fn note(&self, action: Action, backup: Option<&Backup>) {
+        let mut e = Entry::new(action, journal::now());
+        if let Some(b) = backup {
+            e = e.of(&b.id, &b.name);
+        }
+        e.state = State::Success;
+        self.journal().done(e);
+    }
+
+    /// Exécute `f` et note son début, puis sa fin. `f` peut ajouter des détails.
+    pub fn noted<T>(
+        &self,
+        entry: Entry,
+        f: impl FnOnce(&mut Entry) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut going = self.journal().start(entry);
+        let result = f(&mut going.entry);
+        going.entry.conclude(&result);
+        going.finish();
+        result
+    }
+
+    /// Les dernières actions, la plus récente en premier. Les sauvegardes faites
+    /// avant l'arrivée de l'historique viennent des réglages.
+    pub fn history(&self) -> Result<Vec<Entry>, Error> {
+        let older = self
+            .list()?
+            .iter()
+            .flat_map(|b| b.runs.iter().map(move |r| (b, r)))
+            .map(|(b, r)| {
+                let mut e = Entry::new(Action::Backup, r.started.clone()).of(&b.id, &b.name);
+                e.id = format!("{}-{}", b.id, r.started);
+                e.finished = Some(r.finished.clone());
+                e.scheduled = r.scheduled;
+                describe(&mut e, r);
+                e
+            })
+            .collect();
+        Ok(self.journal().list(older, SHOWN)?)
     }
 
     /// Change l'horaire et la conservation.
@@ -326,12 +387,30 @@ impl Backups {
         if !options.schedule.is_valid() {
             return Err(Error::InvalidSchedule);
         }
-        self.change(id, |b| {
-            b.options = options;
+        let (old, b) = self.change(id, |b| {
+            let old = std::mem::replace(&mut b.options, options);
             if options.reserve == 0 {
                 let _ = fs::remove_file(b.reserve_path());
             }
-        })
+            (old, b.clone())
+        })?;
+        let paused = options.paused;
+        if old == options {
+            return Ok(());
+        }
+        let action = match (
+            old == Options {
+                paused: old.paused,
+                ..options
+            },
+            paused,
+        ) {
+            (false, _) => Action::EditOptions,
+            (true, true) => Action::Pause,
+            (true, false) => Action::Resume,
+        };
+        self.note(action, Some(&b));
+        Ok(())
     }
 
     pub fn get(&self, id: &str) -> Result<Backup, Error> {
@@ -431,21 +510,24 @@ impl Backups {
         let unwritable = |e: io::Error| Error::DestinationUnwritable {
             detail: e.to_string(),
         };
-        fs::create_dir_all(&backup.folder).map_err(unwritable)?;
-        let made = self
-            .fill_vault(&backup, password, recovery_key)
-            .and_then(|()| {
-                let _guard = self.lock()?;
-                let mut s = self.read()?;
-                s.backups.push(backup.clone());
-                self.write(&s)
-            });
-        if let Err(e) = made {
-            // Ce dossier était vide : tout son contenu vient d'être créé ici.
-            let _ = fs::remove_dir_all(&backup.folder);
-            self.secrets.delete(&backup.id);
-            return Err(e);
-        }
+        let entry = Entry::new(Action::Create, journal::now()).of(&backup.id, &backup.name);
+        self.noted(entry, |_| {
+            fs::create_dir_all(&backup.folder).map_err(unwritable)?;
+            let made = self
+                .fill_vault(&backup, password, recovery_key)
+                .and_then(|()| {
+                    let _guard = self.lock()?;
+                    let mut s = self.read()?;
+                    s.backups.push(backup.clone());
+                    self.write(&s)
+                });
+            if made.is_err() {
+                // Ce dossier était vide : tout son contenu vient d'être créé ici.
+                let _ = fs::remove_dir_all(&backup.folder);
+                self.secrets.delete(&backup.id);
+            }
+            made
+        })?;
         Ok(backup)
     }
 
@@ -473,7 +555,12 @@ impl Backups {
     /// Change les fichiers choisis. Les versions existantes restent intactes.
     pub fn update_selection(&self, id: &str, selection: Selection) -> Result<(), Error> {
         check_selection(&selection)?;
-        self.change(id, |b| b.selection = selection)
+        let b = self.change(id, |b| {
+            b.selection = selection;
+            b.clone()
+        })?;
+        self.note(Action::EditFiles, Some(&b));
+        Ok(())
     }
 
     /// Retire la sauvegarde de la liste. Le coffre reste sur son disque.
@@ -485,9 +572,11 @@ impl Backups {
         }
         let _guard = self.lock()?;
         let mut s = self.read()?;
-        s.backups.retain(|b| b.id != id);
+        let gone = s.backups.iter().position(|b| b.id == id);
+        let gone = gone.map(|i| s.backups.remove(i));
         self.write(&s)?;
         self.secrets.delete(id);
+        self.note(Action::Remove, gone.as_ref());
         Ok(())
     }
 
@@ -566,10 +655,14 @@ impl Backups {
             }
         }
         let _job = self.lock_job()?;
+        let mut entry = Entry::new(Action::Backup, started.to_string()).of(&b.id, &b.name);
+        entry.scheduled = launch.scheduled;
+        let mut going = self.journal().start(entry);
         let result = self.run_now(&b, &prefs, launch, cancel, on_progress);
         // Rien n'a commencé : la fenêtre demande le mot de passe.
         if let Err(e @ (Error::KeyMissing | Error::WrongPassword)) = &result {
             if !launch.scheduled {
+                going.forget();
                 return Err(e.clone());
             }
         }
@@ -606,6 +699,8 @@ impl Backups {
             }
         };
         // Noté avant le ménage, qui peut être long ou interrompu.
+        describe(&mut going.entry, &run);
+        going.finish();
         self.record(id, &run)?;
         if let Some(vault) = vault {
             if let Err(e) = self.upkeep(&b, &vault, &run, cancel) {
@@ -710,6 +805,24 @@ impl Backups {
         required: u64,
         cancel: &AtomicBool,
     ) -> Result<(), Error> {
+        let mut removed = 0;
+        let result = self.free_room(b, vault, required, cancel, &mut removed);
+        if removed > 0 {
+            let mut e = Entry::new(Action::Clean, journal::now()).of(&b.id, &b.name);
+            (e.removed, e.state) = (removed, State::Success);
+            self.journal().done(e);
+        }
+        result
+    }
+
+    fn free_room(
+        &self,
+        b: &Backup,
+        vault: &Vault,
+        required: u64,
+        cancel: &AtomicBool,
+        removed: &mut u64,
+    ) -> Result<(), Error> {
         loop {
             // Une place inconnue ne bloque pas : la surveillance continue pendant la copie.
             let Ok(free) = fs4::available_space(&b.folder) else {
@@ -729,8 +842,37 @@ impl Backups {
             }
             if let Some(oldest) = mine.last() {
                 vault.forget_one(&oldest.id, cancel)?;
+                *removed += 1;
             }
         }
+    }
+
+    /// Efface les versions que `keep` ne garde pas. Un ménage sans rien à
+    /// effacer ne laisse pas de trace.
+    fn clean(
+        &self,
+        b: &Backup,
+        vault: &Vault,
+        keep: &[&str],
+        cancel: &AtomicBool,
+    ) -> Result<(), Error> {
+        let before = vault.versions()?;
+        let Some(last) = before.first() else {
+            return Ok(());
+        };
+        let mut e = Entry::new(Action::Clean, journal::now()).of(&b.id, &b.name);
+        let result = vault
+            .forget(&last.hostname, keep, cancel)
+            .and_then(|()| vault.versions())
+            .map_err(Error::from);
+        if let Ok(after) = &result {
+            e.removed = before.len().saturating_sub(after.len()) as u64;
+        }
+        if result.is_err() || e.removed > 0 {
+            e.conclude(&result);
+            self.journal().done(e);
+        }
+        result.map(drop)
     }
 
     /// Ménage des anciennes versions et contrôle périodique du coffre.
@@ -758,9 +900,7 @@ impl Backups {
             Keep::Last => &[],
         };
         if !keep.is_empty() {
-            if let Some(last) = vault.versions()?.first() {
-                vault.forget(&last.hostname, keep, cancel)?;
-            }
+            self.clean(b, vault, keep, cancel)?;
         }
         let now = jiff::Timestamp::now();
         let recent = b
@@ -772,20 +912,38 @@ impl Backups {
             return Ok(());
         }
         let part = b.check_part % CHECK_PARTS + 1;
-        match vault.check_part(part, CHECK_PARTS, cancel) {
-            Ok(()) => self.change(&b.id, |b| {
-                b.checked = Some(now.to_string());
-                // Après un échec, la même part est relue : elle vient de réussir.
-                b.damaged = false;
-                b.check_part = part;
-            }),
-            // Un disque débranché pendant le contrôle n'est pas un coffre abîmé.
-            Err(ResticError::Failed { .. }) if is_vault(&b.vault_path()) => {
-                self.change(&b.id, |b| b.damaged = true)
-            }
-            Err(e) => Err(e.into()),
+        let entry = Entry::new(Action::Check, journal::now()).of(&b.id, &b.name);
+        let mut going = self.journal().start(entry);
+        let result = vault.check_part(part, CHECK_PARTS, cancel);
+        // Un disque débranché pendant le contrôle n'est pas un coffre abîmé.
+        let damaged =
+            matches!(result, Err(ResticError::Failed { .. })) && is_vault(&b.vault_path());
+        let result = result.map_err(Error::from);
+        going.entry.conclude(&result);
+        going.finish();
+        if damaged {
+            return self.change(&b.id, |b| b.damaged = true);
         }
+        result?;
+        self.change(&b.id, |b| {
+            b.checked = Some(now.to_string());
+            // Après un échec, la même part est relue : elle vient de réussir.
+            b.damaged = false;
+            b.check_part = part;
+        })
     }
+}
+
+/// Résultat d'une sauvegarde, tel que l'historique le montre.
+fn describe(e: &mut Entry, r: &Run) {
+    (e.files, e.added, e.missing) = (r.files, r.added, r.problems.count);
+    e.conclude(&match r.outcome {
+        Outcome::Success | Outcome::Incomplete => Ok(()),
+        Outcome::Cancelled => Err(Error::Cancelled),
+        Outcome::Failed => Err(r.error.clone().unwrap_or(Error::Other {
+            detail: String::new(),
+        })),
+    });
 }
 
 /// Versions faites par cet ordinateur, de la plus récente à la plus ancienne.

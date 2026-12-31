@@ -6,6 +6,7 @@ This page describes the current version of BackupMe, screen by screen. It will g
 
 - **My backups** shows your backups and their latest result.
 - **Restore** lets you get files back.
+- **History** shows everything that was done, and whether it worked.
 - **Settings** controls speed and alerts, and shows whether the service is running.
 - **Help** contains the pages you are reading now. They are included in the application and can be read offline.
 
@@ -99,6 +100,24 @@ Click **Details** to see the history, the schedule and the free space.
 - **Remove** takes the backup off the list, after asking for the password. The vault stays on its drive and can still be opened from **Restore**.
 
 Once a week, BackupMe reads back part of the vault to check that your files are still intact. All of it is read within 12 weeks.
+
+## See the history
+
+**History** shows every action done by you or by BackupMe, newest first: backups, restores, cleaning up old versions, vault checks and changes to settings.
+
+The buttons at the top narrow the list. **Problems** shows only what failed, what was interrupted and what has missing files. If you have several backups, the **Backup** menu lets you choose one.
+
+| Result | Meaning |
+| --- | --- |
+| In progress | The action is not finished |
+| Successful | The action finished without a problem |
+| Done, with missing files | Some files could not be read or restored |
+| Failed | The action did not succeed. The reason is written below |
+| Stopped | You stopped the action |
+| Interrupted | BackupMe or the computer stopped during the action |
+| Done | A change to the settings is saved |
+
+When a planned backup fails several times on the same day for the same reason, a single line gives the number of attempts. The history shows the last 1,000 actions. It stays on your computer and contains no password.
 
 ## The icon near the clock
 

@@ -3,6 +3,7 @@
 
 use backupme_core::{
     backups::{Backup, Backups, Error, Launch, NewBackup, Outcome, Secrets},
+    journal::{Action, Entry, State},
     restic::{default_binary, Restic},
     selection::Selection,
     settings::{Keep, Options, Preferences},
@@ -72,6 +73,10 @@ impl Lab {
         self.app
             .create(self.draft(rules), PASSWORD, &self.recovery)
             .unwrap()
+    }
+
+    fn history(&self) -> Vec<Entry> {
+        self.app.history().unwrap()
     }
 
     fn draft(&self, rules: &[(&str, bool)]) -> NewBackup {
@@ -383,6 +388,24 @@ fn refusals_are_clear_and_leave_nothing_behind() {
     );
     l.app.forget(&b.id, PASSWORD).unwrap();
     assert!(l.app.list().unwrap().is_empty());
+    // Ni secret ni tentative sans effet dans l'historique.
+    let history = fs::read_to_string(l.at("reglages/historique.jsonl")).unwrap();
+    for secret in [PASSWORD, &l.recovery, &key] {
+        assert!(!history.contains(secret));
+    }
+    let seen: Vec<_> = l.history().iter().map(|e| (e.action, e.state)).collect();
+    assert_eq!(
+        seen,
+        [
+            (Action::Remove, State::Success),
+            (Action::Backup, State::Incomplete),
+            (Action::Backup, State::Success),
+            (Action::Backup, State::Success),
+            (Action::Check, State::Success),
+            (Action::Backup, State::Success),
+            (Action::Create, State::Success),
+        ]
+    );
     assert!(
         b.vault_path().join("config").is_file(),
         "le coffre reste sur le disque"
@@ -432,6 +455,13 @@ fn keeps_only_the_versions_asked_for() {
     l.app.update_selection(&b.id, selection(&["moi"])).unwrap();
     assert_eq!(l.run(&b).outcome, Outcome::Success);
     assert_eq!(count(), 1);
+    let clean = &l.history()[0];
+    assert_eq!((clean.action, clean.removed), (Action::Clean, 4));
+    // Sans journal, les exécutions gardées dans les réglages restent visibles.
+    fs::remove_file(l.at("reglages/historique.jsonl")).unwrap();
+    let old = l.history();
+    assert_eq!(old.len(), 5);
+    assert_eq!((old[1].state, old[1].missing), (State::Incomplete, 1));
     let kept = l.app.get(&b.id).unwrap();
     assert_eq!(kept.space().unwrap().reserved, 5_000_000);
     // Contrôlé une fois : le suivant attend une semaine.

@@ -6,6 +6,7 @@ Cette page décrit la version actuelle de BackupMe, écran par écran. Elle gran
 
 - **Mes sauvegardes** montre vos sauvegardes et leur dernier résultat.
 - **Restaurer** permet de récupérer des fichiers.
+- **Historique** montre tout ce qui a été fait, et si cela a réussi.
 - **Réglages** règle la vitesse et les alertes, et montre si le service fonctionne.
 - **Aide** contient les pages que vous lisez maintenant. Elles sont incluses dans l'application et se lisent sans connexion Internet.
 
@@ -99,6 +100,24 @@ Cliquez sur **Détails** pour voir l'historique, l'horaire et l'espace libre.
 - **Retirer** enlève la sauvegarde de la liste, après le mot de passe. Le coffre reste sur son disque et peut encore être ouvert depuis **Restaurer**.
 
 Une fois par semaine, BackupMe relit une partie du coffre pour vérifier que vos fichiers sont encore intacts. Tout est relu en 12 semaines.
+
+## Voir l'historique
+
+**Historique** montre chaque action faite par vous ou par BackupMe, de la plus récente à la plus ancienne : sauvegardes, restaurations, ménage des anciennes versions, contrôles du coffre et changements de réglages.
+
+Les boutons du haut limitent la liste. **Problèmes** montre seulement ce qui a échoué, ce qui a été interrompu et ce qui a des fichiers manquants. Si vous avez plusieurs sauvegardes, le menu **Sauvegarde** permet d'en choisir une.
+
+| Résultat | Signification |
+| --- | --- |
+| En cours | L'action n'est pas terminée |
+| Réussie | L'action est terminée, sans problème |
+| Réussie, avec des fichiers manquants | Certains fichiers n'ont pas pu être lus ou restaurés |
+| Échouée | L'action n'a pas abouti. La raison est écrite dessous |
+| Arrêtée | Vous avez arrêté l'action |
+| Interrompue | BackupMe ou l'ordinateur s'est arrêté pendant l'action |
+| Fait | Un changement de réglage est enregistré |
+
+Quand une sauvegarde prévue échoue plusieurs fois le même jour pour la même raison, une seule ligne donne le nombre d'essais. L'historique montre les 1 000 dernières actions. Il reste sur votre ordinateur et ne contient aucun mot de passe.
 
 ## L'icône près de l'horloge
 
