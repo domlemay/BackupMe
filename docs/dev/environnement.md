@@ -12,7 +12,8 @@
 
 ```sh
 node scripts/fetch-restic.mjs        # restic 0.20.0, empreinte vérifiée, pour le service et la fenêtre
-cargo build                          # crates/core et crates/service
+cargo build                          # le service et ses bibliothèques
+node scripts/prepare-service.mjs --debug   # le service, pour la fenêtre
 cd app && npm ci
 ```
 
@@ -54,6 +55,8 @@ Sous Windows, l'adresse est un canal nommé, par exemple `\\.\pipe\backupme-dev`
 | `status` | État du service, en JSON |
 | `selftest` | Essai complet sur un dossier témoin, par le service |
 | `access` | Dossiers que le service peut lire |
+| `tasks` | Vos sauvegardes confiées au service |
+| `allow-open-files`, `deny-open-files` | Permet ou interdit les fichiers ouverts à un compte. Windows, administrateur |
 | `selftest-local`, `access-local` | Les mêmes vérifications, sans passer par le service |
 
 Le code de sortie est 0 si tout va bien. `install` copie aussi restic : placez-le d'abord à côté du service, par exemple dans `target/release`.
@@ -70,13 +73,15 @@ cd app && npm run build
 
 Sans `--include-ignored`, les tests qui demandent restic sont sautés.
 
+`cargo run -p backupme-service --example parcours -- <dossier>` essaie le service en place, du lancement à l'horaire. Il lui faut environ deux minutes.
+
 ## Vérifications automatiques
 
 `.github/workflows/ci.yml` tourne sur chaque demande de fusion et sur `main` :
 
 | Tâche | Contenu |
 | --- | --- |
-| Service, sur Windows, macOS et Linux | Format, clippy, tests avec restic, puis installation réelle, essai, réinstallation et retrait |
+| Service, sur Windows, macOS et Linux | Format, clippy, tests avec restic, puis installation réelle, essai avec deux comptes, fichier ouvert sous Windows, réinstallation et retrait |
 | Fenêtre, sur Windows, macOS et Linux | Types et composants Svelte, compilation Tauri, paquet d'essai et clippy |
 | Documentation | Liens, index et pages présentes dans les deux langues |
 

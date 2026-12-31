@@ -29,27 +29,17 @@ Dans PowerShell :
 git clone https://github.com/domlemay/BackupMe.git
 cd BackupMe
 node scripts/fetch-restic.mjs
-cargo build --release
-Copy-Item vendor\restic\restic.exe target\release\
+node scripts/prepare-service.mjs
 cd app
 npm.cmd ci
 npx.cmd tauri build --no-bundle
 ```
 
-### 3. Installer le service
+### 3. Ouvrir la fenêtre et installer le service
 
-Ouvrez PowerShell avec **Exécuter en tant qu'administrateur**, allez dans le dossier `BackupMe`, puis :
-
-```powershell
-.\target\release\backupme-service.exe install
-.\target\release\backupme-service.exe status
-```
-
-La deuxième commande doit afficher la version du service.
-
-### 4. Ouvrir la fenêtre
-
-Double-cliquez sur `target\release\backupme-app.exe`.
+1. Double-cliquez sur `target\release\backupme-app.exe`.
+2. Dans **Réglages**, cliquez sur **Installer le service**, puis acceptez la demande de Windows.
+3. En bas de la page, vérifiez que **Le service fonctionne** s'affiche.
 
 ## macOS
 
@@ -67,28 +57,28 @@ Dans Terminal :
 git clone https://github.com/domlemay/BackupMe.git
 cd BackupMe
 node scripts/fetch-restic.mjs
-cargo build --release
-cp vendor/restic/restic target/release/
+node scripts/prepare-service.mjs
 cd app
 npm ci
 npx tauri build --no-bundle
 cd ..
 ```
 
-### 3. Installer le service
-
-Votre mot de passe de Mac est demandé.
+### 3. Ouvrir la fenêtre et installer le service
 
 ```sh
-sudo target/release/backupme-service install
-target/release/backupme-service status
+./target/release/backupme-app
 ```
 
-La deuxième commande doit afficher la version du service.
+Dans **Réglages**, cliquez sur **Installer le service**, puis entrez votre mot de passe de Mac. En bas de la page, **Le service fonctionne** doit s'afficher.
 
 ### 4. Permettre l'accès à vos dossiers
 
 macOS protège vos dossiers personnels contre tous les programmes, même un service de sauvegarde. Sans cette autorisation, le service ne peut lire ni Bureau, ni Documents, ni Téléchargements, ni Mail, ni iCloud Drive, ni la plupart des disques externes.
+
+Le plus simple est de passer par BackupMe : dans **Réglages**, sous **Accès à vos dossiers**, cliquez sur **Donner l'accès**. Les Réglages de macOS et le Finder s'ouvrent. Glissez `backupme-service` dans la liste, puis activez son interrupteur.
+
+Pour le faire à la main :
 
 1. Ouvrez le menu Pomme, puis **Réglages Système**.
 2. Choisissez **Confidentialité et sécurité**, puis **Accès complet au disque**.
@@ -103,13 +93,7 @@ sudo launchctl kickstart -k system/app.backupme.service
 
 À partir de macOS 27.3, le système peut proposer de limiter l'accès à certains dossiers. L'essai de BackupMe a été fait avec l'accès complet. Un dossier que vous n'incluez pas ne pourra pas être lu.
 
-L'accès complet permet au service de lire tous les fichiers du Mac. Vous pouvez le retirer au même endroit, à tout moment. Après une mise à jour de BackupMe, macOS pourrait vous le redemander.
-
-### 5. Ouvrir la fenêtre
-
-```sh
-./target/release/backupme-app
-```
+L'accès complet permet au service de lire tous les fichiers du Mac. Vous pouvez le retirer au même endroit, à tout moment. Après une mise à jour de BackupMe, revenez voir **Accès à vos dossiers** : macOS pourrait vous le redemander.
 
 ## Linux (Ubuntu et Debian)
 
@@ -129,40 +113,35 @@ Ajoutez [Node.js 22](https://nodejs.org/en/download) et [Rust](https://rustup.rs
 git clone https://github.com/domlemay/BackupMe.git
 cd BackupMe
 node scripts/fetch-restic.mjs
-cargo build --release
-cp vendor/restic/restic target/release/
+node scripts/prepare-service.mjs
 cd app
 npm ci
 npx tauri build --no-bundle
 cd ..
 ```
 
-### 3. Installer le service
-
-```sh
-sudo target/release/backupme-service install
-target/release/backupme-service status
-```
-
-La deuxième commande doit afficher la version du service.
-
-### 4. Ouvrir la fenêtre
+### 3. Ouvrir la fenêtre et installer le service
 
 ```sh
 ./target/release/backupme-app
 ```
 
+Dans **Réglages**, cliquez sur **Installer le service**, puis entrez le mot de passe d'un administrateur. En bas de la page, **Le service fonctionne** doit s'afficher.
+
 ## Mettre à jour
 
-1. Fermez la fenêtre de BackupMe.
+1. Quittez BackupMe avec l'icône près de l'horloge, puis **Quitter**.
 2. Dans le dossier `BackupMe`, lancez `git pull`.
-3. Refaites les étapes « Fabriquer l'application », sans la ligne `git clone`, puis « Installer le service ».
+3. Refaites les étapes « Fabriquer l'application », sans la ligne `git clone`.
+4. Rouvrez la fenêtre. Si elle affiche **Le service doit être mis à jour**, cliquez sur **Mettre à jour le service**.
 
-L'installation remplace le service en place. Il n'est pas nécessaire de le retirer avant.
+Il n'est pas nécessaire de retirer l'ancien service avant.
 
 ## Désinstaller
 
-Dans le dossier `BackupMe` :
+Dans **Réglages**, cliquez sur **Retirer le service**, puis quittez BackupMe. Vos coffres restent sur leurs disques.
+
+Vous pouvez aussi passer par un terminal, dans le dossier `BackupMe` :
 
 | Système | Commande |
 | --- | --- |

@@ -9,7 +9,13 @@ use std::io::{self, BufRead, BufReader, Write};
 
 /// Envoie une commande et attend la réponse. Bloquant.
 pub fn call(command: Command) -> io::Result<Response> {
-    let mut conn = BufReader::new(Stream::connect(endpoint::name()?)?);
+    let conn = Stream::connect(endpoint::name()?)?;
+    // Un autre programme pourrait prendre l'adresse du service quand il est
+    // arrêté, pour recevoir les clés à sa place.
+    if !backupme_account::is_trusted_server(&conn)? {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let mut conn = BufReader::new(conn);
     let mut line = serde_json::to_vec(&Request {
         version: VERSION,
         command,

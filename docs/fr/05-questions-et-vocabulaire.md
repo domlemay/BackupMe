@@ -4,7 +4,7 @@
 
 ### Est-ce que BackupMe sauvegarde mes fichiers tout seul ?
 
-Pas encore. Il sauvegarde quand vous cliquez sur **Sauvegarder maintenant**. L'horaire automatique arrive à la prochaine étape.
+Oui, à la fréquence choisie, même si la fenêtre est fermée. Le service doit être installé, l'ordinateur allumé et le disque branché.
 
 ### Puis-je ouvrir le coffre sans BackupMe ?
 
@@ -20,15 +20,15 @@ Non. Cette version n'envoie rien sur Internet et ne recueille aucune donnée sur
 
 ### Est-ce que BackupMe ralentit l'ordinateur ?
 
-Très peu. Une sauvegarde tourne avec une priorité basse et laisse au moins la moitié du processeur aux autres programmes. Un seul travail se fait à la fois.
+Très peu. Avec la vitesse **Discrète**, une sauvegarde tourne avec une priorité basse et laisse au moins la moitié du processeur aux autres programmes. Un seul travail se fait à la fois. Vous pouvez changer la vitesse dans **Réglages**.
 
 ### Pourquoi le service a-t-il besoin des droits d'administrateur ?
 
-Pour démarrer avec l'ordinateur et pouvoir lire les dossiers de tous les comptes, même quand personne n'a ouvert de session.
+Pour démarrer avec l'ordinateur et travailler pour chaque compte, même quand personne n'a ouvert de session. Chaque sauvegarde se fait ensuite avec les droits de la personne qui l'a créée. Un compte ne peut donc pas sauvegarder ni voir les fichiers d'un autre.
 
 ### Puis-je fermer la fenêtre ?
 
-Oui, sauf pendant une sauvegarde ou une restauration : fermer la fenêtre l'arrête. BackupMe vous le demande d'abord.
+Oui. Les sauvegardes confiées au service continuent. Seules une restauration ou une sauvegarde faite sans le service s'arrêtent, et BackupMe vous le demande d'abord.
 
 ### Est-ce que BackupMe pourra sauvegarder tout le système ?
 

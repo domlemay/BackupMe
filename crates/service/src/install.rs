@@ -95,9 +95,9 @@ pub fn install() -> Result<()> {
     let unit = format!(
         "[Unit]\nDescription=BackupMe\n\n[Service]\nExecStart={} run\nRestart=on-failure\n\
          RestartSec=5\nStateDirectory=backupme\nStateDirectoryMode=0700\n\
-         RuntimeDirectory=backupme\nNoNewPrivileges=yes\nPrivateTmp=yes\n\
+         RuntimeDirectory=backupme\nNoNewPrivileges=yes\n\
          ProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\n\
-         RestrictSUIDSGID=yes\nLockPersonality=yes\nNice=10\nIOSchedulingClass=idle\n\n\
+         RestrictSUIDSGID=yes\nLockPersonality=yes\n\n\
          [Install]\nWantedBy=multi-user.target\n",
         service.display()
     );
@@ -135,8 +135,7 @@ pub fn install() -> Result<()> {
   <array><string>{}</string><string>run</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>ProcessType</key><string>Background</string>
-  <key>LowPriorityIO</key><true/>
+  <key>ProcessType</key><string>Standard</string>
   <key>StandardErrorPath</key><string>/Library/Logs/BackupMe.log</string>
 </dict>
 </plist>

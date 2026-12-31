@@ -4,19 +4,40 @@ Cherchez le message que vous voyez, puis suivez les étapes dans l'ordre.
 
 ## Coffre introuvable
 
-Le disque de sauvegarde est probablement débranché. Branchez-le, puis réessayez. Sous Windows, vérifiez aussi que sa lettre n'a pas changé. Si elle a changé, ouvrez la sauvegarde avec **Ouvrir une autre sauvegarde…** dans **Restaurer**.
+Le disque de sauvegarde est probablement débranché. Branchez-le, puis réessayez. Sous Windows, vérifiez aussi que sa lettre n'a pas changé. Si elle a changé, redonnez-lui la même dans la **Gestion des disques** de Windows. Pour seulement récupérer des fichiers, utilisez **Ouvrir une autre sauvegarde…** dans **Restaurer**.
 
 ## Il manque de la place
 
-BackupMe s'arrête avant de remplir le disque et n'efface rien. Libérez de l'espace, ou créez une nouvelle sauvegarde sur un disque plus grand.
+BackupMe s'arrête avant de remplir le disque et n'efface rien sans votre accord. Vous avez trois choix :
+
+- libérer de l'espace sur le disque, puis cliquer sur **J'ai libéré de l'espace, reprendre**;
+- supprimer de vieilles versions avec **Gérer les versions**, dans **Détails**;
+- choisir **Effacer les plus vieilles versions** dans **Modifier l'horaire**.
+
+Si rien de cela ne suffit, créez une nouvelle sauvegarde sur un disque plus grand.
 
 ## Des fichiers n'ont pas pu être lus
 
 Cliquez sur **Voir la liste**. Les causes les plus courantes :
 
-- un fichier ouvert dans un autre programme, surtout sous Windows : fermez-le, puis relancez la sauvegarde;
+- un fichier ouvert dans un autre programme, surtout sous Windows : fermez-le, puis relancez la sauvegarde. Avec un compte d'administrateur, l'option **Fichiers ouverts** des **Réglages** permet aussi de le copier;
 - un disque débranché;
-- sur un Mac, un dossier dont vous avez refusé l'accès : ouvrez **Réglages Système**, **Confidentialité et sécurité**, puis **Accès complet au disque**, et ajoutez BackupMe.
+- sur un Mac, un dossier que macOS protège : dans **Réglages**, sous **Accès à vos dossiers**, cliquez sur **Donner l'accès**.
+
+## Une sauvegarde prévue ne s'est pas faite
+
+1. Dans **Mes sauvegardes**, regardez si un message demande d'installer ou de mettre à jour le service.
+2. Vérifiez que la sauvegarde n'est pas **Suspendue** et que BackupMe n'est pas en pause.
+3. Vérifiez que le disque était branché et l'ordinateur allumé. Sur batterie, BackupMe attend que l'ordinateur soit branché, sauf si vous décochez ce réglage.
+4. Cliquez sur **Sauvegarder maintenant**. Si elle échoue, le message explique pourquoi.
+
+## Des données du coffre sont abîmées
+
+BackupMe a relu une partie du coffre et des données ne correspondent plus. Le disque est peut-être en fin de vie.
+
+1. Ne supprimez rien. Les fichiers intacts restent récupérables.
+2. Créez une nouvelle sauvegarde, de préférence sur un autre disque.
+3. Gardez l'ancien coffre tant que vous pourriez avoir besoin d'une ancienne version.
 
 ## Le mot de passe est refusé
 
@@ -28,7 +49,7 @@ BackupMe garde une clé dans le trousseau du système pour ne pas redemander le 
 
 ## Le service ne répond pas
 
-1. Cliquez sur **Vérifier de nouveau**. Juste après l'allumage, le service peut prendre un moment à démarrer.
+1. Si un bouton propose d'installer ou de mettre à jour le service, cliquez dessus. Sinon, cliquez sur **Vérifier de nouveau**. Juste après l'allumage, le service peut prendre un moment à démarrer.
 2. Redémarrez l'ordinateur, puis rouvrez BackupMe.
 3. Si le message revient, redémarrez le service à la main :
 
@@ -38,11 +59,11 @@ BackupMe garde une clé dans le trousseau du système pour ne pas redemander le 
 | macOS | Dans Terminal : `sudo launchctl kickstart -k system/app.backupme.service` |
 | Linux | Dans un terminal : `sudo systemctl restart backupme` |
 
-4. Si la commande dit que le service n'existe pas, il n'est pas installé. Suivez la page [Installation](02-installation.md).
+4. Si la commande dit que le service n'existe pas, cliquez sur **Installer le service** dans **Réglages**.
 
 ## Moteur restic : Introuvable
 
-Le programme restic manque à côté du service. Refaites les étapes « Fabriquer l'application » et « Installer le service » de la page [Installation](02-installation.md). La cause la plus fréquente est la ligne qui copie `restic` dans `target/release`, oubliée.
+Le programme restic manque à côté du service. Dans **Réglages**, cliquez sur **Retirer le service**, puis sur **Installer le service**. Si le message revient, refaites les étapes « Fabriquer l'application » de la page [Installation](02-installation.md).
 
 Un antivirus peut aussi avoir mis restic en quarantaine. Regardez dans son historique.
 
@@ -82,7 +103,7 @@ Ouvrez un billet sur GitHub : https://github.com/domlemay/BackupMe/issues
 Indiquez :
 
 - votre système et sa version, par exemple Windows 11 ou macOS 27;
-- la version du service, affichée dans **État**;
+- la version du service, affichée au bas des **Réglages**;
 - le message exact, ou une capture d'écran;
 - ce que vous faisiez juste avant.
 

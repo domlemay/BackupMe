@@ -1,6 +1,6 @@
 # Protocole du service
 
-La référence est `crates/core/src/protocol.rs`. Les types TypeScript de `app/src/service.ts` doivent lui rester identiques.
+La référence est `crates/core/src/protocol.rs`. Les types TypeScript de `app/src/api.ts` doivent lui rester identiques.
 
 ## Canal
 
@@ -21,7 +21,8 @@ Chaque connexion porte une requête et une réponse. Chacune est un objet JSON s
 ## Requête
 
 ```json
-{"version":1,"command":"status"}
+{"version":2,"command":"status"}
+{"version":2,"command":{"run":{"id":"…"}}}
 ```
 
 | Commande | Réponse | Travail lourd |
@@ -29,6 +30,13 @@ Chaque connexion porte une requête et une réponse. Chacune est un objet JSON s
 | `status` | `status` | Non |
 | `self_test` | `self_test` | Oui |
 | `check_access` | `access` | Oui |
+| `tasks` | `tasks` | Non |
+| `enroll` : `id`, `data_dir`, `key`, `schedule` | `tasks` | Non |
+| `withdraw` : `id` | `tasks` | Non |
+| `run`, `cancel` : `id` | `tasks` | Non, la sauvegarde se fait ensuite |
+| `allow_open_files` : `account`, `allow` | `tasks` | Non. Réservée à un administrateur |
+
+Les commandes de tâches ne visent que le compte qui parle. Confier deux fois le même `id` remplace la première tâche.
 
 Un seul travail lourd tourne à la fois. Un deuxième reçoit l'erreur `busy`.
 
@@ -37,7 +45,7 @@ Un seul travail lourd tourne à la fois. Un deuxième reçoit l'erreur `busy`.
 Le champ `type` indique la forme de la réponse.
 
 ```json
-{"type":"status","service_version":"0.1.0","restic_version":"0.20.0","uptime_seconds":42,"os":"linux"}
+{"type":"status","service_version":"0.3.0","restic_version":"0.20.0","uptime_seconds":42,"os":"linux"}
 ```
 
 `restic_version` vaut `null` si restic est introuvable.
@@ -55,6 +63,12 @@ Les étapes sont, dans l'ordre : `prepare`, `create_repository`, `backup`, `veri
 `readable` et `denied` comptent les dossiers, tous comptes confondus, sans nommer les comptes. `engine` donne la même vérification faite par restic, sous macOS seulement.
 
 ```json
+{"type":"tasks","open_files":false,"account":"1000","tasks":[{"id":"…","schedule":{"every":"day","hour":20,"minute":0},"next":"2027-01-01T01:00:00Z","state":{"kind":"idle"}}]}
+```
+
+`state.kind` vaut `idle`, `queued`, `running` (avec `progress`) ou `retrying`. `next` vaut `null` pour une sauvegarde à la main. `account` est l'uid sous macOS et Linux, le SID sous Windows.
+
+```json
 {"type":"error","code":"busy","message":"une vérification est déjà en cours"}
 ```
 
@@ -63,11 +77,13 @@ Les étapes sont, dans l'ordre : `prepare`, `create_repository`, `backup`, `veri
 | `bad_request` | Requête illisible ou commande inconnue |
 | `wrong_version` | Le client et le service n'ont pas la même version du protocole |
 | `busy` | Un travail lourd est déjà en cours |
+| `refused` | Tâche inconnue pour ce compte, ou droits insuffisants |
+| `failed` | Le service n'a pas pu faire le travail |
 
 ## Ajouter une commande
 
-1. Lisez les règles de [Sécurité](securite.md). Aucune commande ne doit accepter un chemin ou un programme tant que l'identité de l'appelant n'est pas vérifiée.
-2. Ajoutez la commande et sa réponse dans `protocol.rs`, puis dans `app/src/service.ts`.
+1. Lisez les règles de [Sécurité](securite.md). Une commande agit pour le compte qui parle, avec ses droits.
+2. Ajoutez la commande et sa réponse dans `protocol.rs`, puis dans `app/src/api.ts`.
 3. Traitez-la dans `Service::execute`, avec `exclusive` si le travail est lourd.
 4. Ajoutez un test dans `server.rs` et les textes français et anglais dans `i18n.ts`.
 5. Mettez à jour cette page, et l'aide si l'utilisateur voit une différence.

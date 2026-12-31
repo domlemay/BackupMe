@@ -1,7 +1,7 @@
 //! Un coffre chiffré ouvert : parcourir ses versions et restaurer.
 
 use crate::{
-    restic::{Error, Problems, Progress, Repository, Restic, Snapshot},
+    restic::{Error, Problems, Progress, Repository, Restic, Snapshot, Speed},
     selection::Plan,
 };
 use serde::{Deserialize, Serialize};
@@ -121,6 +121,12 @@ impl Vault {
         Ok(self)
     }
 
+    pub(crate) fn tune(&mut self, speed: Speed, limit: u32, open_files: bool) {
+        self.restic.speed = speed;
+        self.restic.limit = limit;
+        self.restic.open_files = open_files;
+    }
+
     fn with<T>(&self, f: impl FnOnce(&Repository) -> T) -> T {
         let cache = self.work.join("cache");
         f(&self.restic.repository(&self.path, &self.secret, &cache))
@@ -144,6 +150,24 @@ impl Vault {
             r.unlock()?;
             r.backup_plan(plan, &self.work, cancel, on_progress)
         })
+    }
+
+    pub(crate) fn check_part(&self, part: u32, of: u32, cancel: &AtomicBool) -> Result<(), Error> {
+        self.with(|r| r.check_part(part, of, cancel))
+    }
+
+    pub(crate) fn forget(
+        &self,
+        host: &str,
+        keep: &[&str],
+        cancel: &AtomicBool,
+    ) -> Result<(), Error> {
+        self.with(|r| r.forget(host, keep, cancel))
+    }
+
+    /// Efface une version pour de bon, et la place qu'elle seule occupait.
+    pub fn forget_one(&self, id: &str, cancel: &AtomicBool) -> Result<(), Error> {
+        self.with(|r| r.forget_one(id, cancel))
     }
 
     /// Relit toutes les données du coffre.

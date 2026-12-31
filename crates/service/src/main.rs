@@ -3,6 +3,8 @@
 mod install;
 mod platform;
 mod server;
+mod tasks;
+mod worker;
 
 use backupme_core::{
     access, client,
@@ -24,6 +26,10 @@ Utilisation : backupme-service <commande>
   status         interroge le service
   selftest       demande au service un essai complet sur un dossier témoin
   access         demande au service quels dossiers il peut lire
+  tasks          montre vos sauvegardes confiées au service
+
+  allow-open-files <compte>   permet à ce compte de lire les fichiers ouverts
+  deny-open-files <compte>    retire cette permission (Windows, administrateur)
 
   selftest-local fait l'essai sans passer par le service
   access-local   vérifie l'accès sans passer par le service";
@@ -51,6 +57,16 @@ fn dispatch(arg: &str) -> Result<bool> {
         "status" => return print(client::call(Command::Status)?),
         "selftest" => return print(client::call(Command::SelfTest)?),
         "access" => return print(client::call(Command::CheckAccess)?),
+        "tasks" => return print(client::call(Command::Tasks)?),
+        "allow-open-files" | "deny-open-files" => {
+            let account = std::env::args().nth(2).ok_or("compte manquant")?;
+            return print(client::call(Command::AllowOpenFiles {
+                account: serde_json::from_value(account.into())?,
+                allow: arg == "allow-open-files",
+            })?);
+        }
+        // Réservé au service, qui le lance pour chaque sauvegarde.
+        "worker" => worker::run(std::env::args().nth(2))?,
         "selftest-local" => {
             let report = selftest::run(&Restic::new(default_binary()), &std::env::temp_dir());
             return print(Response::SelfTest(report));

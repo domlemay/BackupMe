@@ -166,7 +166,7 @@
     asking = null;
   }
 
-  api.list().then(
+  api.overview().then((o) => o.backups).then(
     (list) => {
       backups = list;
       const first = list.find((b) => b.id === id) ?? list.find((b) => b.runs.length) ?? list[0];

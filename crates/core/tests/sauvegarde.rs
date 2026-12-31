@@ -2,9 +2,10 @@
 //! Exige `BACKUPME_RESTIC` : voir scripts/fetch-restic.mjs.
 
 use backupme_core::{
-    backups::{Backup, Backups, Error, NewBackup, Outcome, Secrets},
+    backups::{Backup, Backups, Error, Launch, NewBackup, Outcome, Secrets},
     restic::{default_binary, Restic},
     selection::Selection,
+    settings::{Keep, Options, Preferences},
     vault::{new_recovery_key, ItemState, Place},
 };
 use std::{
@@ -82,11 +83,14 @@ impl Lab {
                 skip_names: vec!["*.iso".into()],
             },
             destination: self.at("disque"),
+            options: Options::default(),
         }
     }
 
     fn run(&self, b: &Backup) -> backupme_core::backups::Run {
-        self.app.run(&b.id, None, &GO, &mut |_| {}).unwrap()
+        self.app
+            .run(&b.id, Launch::default(), &GO, &mut |_| {})
+            .unwrap()
     }
 }
 
@@ -276,7 +280,7 @@ fn an_interrupted_backup_leaves_a_healthy_vault() {
             }
             cancel.store(true, Ordering::Relaxed);
         });
-        l.app.run(&b.id, None, &cancel, &mut |_| {})
+        l.app.run(&b.id, Launch::default(), &cancel, &mut |_| {})
     });
     assert_eq!(result.unwrap_err(), Error::Cancelled);
     assert_eq!(
@@ -347,7 +351,17 @@ fn refusals_are_clear_and_leave_nothing_behind() {
 
     // Trousseau vidé : le mot de passe suffit, puis n'est plus demandé.
     l.keys.delete(&b.id);
-    let run = |p| l.app.run(&b.id, p, &GO, &mut |_| {});
+    let run = |p| {
+        l.app.run(
+            &b.id,
+            Launch {
+                password: p,
+                ..Launch::default()
+            },
+            &GO,
+            &mut |_| {},
+        )
+    };
     assert_eq!(run(None).unwrap_err(), Error::KeyMissing);
     assert_eq!(
         run(Some("mauvais mot de passe")).unwrap_err(),
@@ -379,4 +393,156 @@ fn refusals_are_clear_and_leave_nothing_behind() {
         .flatten()
         .collect();
     assert!(left.iter().all(|e| e.file_name() == "cache"), "{left:?}");
+}
+
+#[test]
+#[ignore = "demande le programme restic"]
+fn keeps_only_the_versions_asked_for() {
+    let l = Lab::new();
+    l.write("moi/a.txt", b"un");
+    let b = l.create(&[("moi", true)]);
+    let count = || l.app.known_vault(&b.id).unwrap().versions().unwrap().len();
+    l.run(&b);
+    l.write("moi/a.txt", b"deux");
+    l.run(&b);
+    assert_eq!(count(), 2, "sans choix, tout est gardé");
+
+    let mut options = Options {
+        keep: Keep::History,
+        ..Options::default()
+    };
+    l.app.update_options(&b.id, options).unwrap();
+    l.run(&b);
+    assert_eq!(count(), 3, "les versions du jour restent toutes");
+
+    options.keep = Keep::Last;
+    options.reserve = 5_000_000;
+    l.app.update_options(&b.id, options).unwrap();
+    // Une version incomplète ne chasse pas la dernière qui est complète.
+    l.write("autre/b.txt", b"b");
+    let selection = |paths: &[&str]| Selection {
+        rules: paths.iter().map(|p| (l.at(p), true)).collect(),
+        ..Selection::default()
+    };
+    l.app
+        .update_selection(&b.id, selection(&["moi", "absent"]))
+        .unwrap();
+    assert_eq!(l.run(&b).outcome, Outcome::Incomplete);
+    assert_eq!(count(), 4);
+    l.app.update_selection(&b.id, selection(&["moi"])).unwrap();
+    assert_eq!(l.run(&b).outcome, Outcome::Success);
+    assert_eq!(count(), 1);
+    let kept = l.app.get(&b.id).unwrap();
+    assert_eq!(kept.space().unwrap().reserved, 5_000_000);
+    // Contrôlé une fois : le suivant attend une semaine.
+    assert_eq!((kept.check_part, kept.damaged), (1, false));
+    assert!(kept.checked.is_some());
+
+    options.reserve = 0;
+    l.app.update_options(&b.id, options).unwrap();
+    assert_eq!(l.app.get(&b.id).unwrap().space().unwrap().reserved, 0);
+}
+
+/// Un fichier creux annonce une taille énorme sans occuper le disque. Windows
+/// lui réserverait vraiment la place.
+#[cfg(unix)]
+#[test]
+#[ignore = "demande le programme restic"]
+fn makes_room_only_when_allowed_and_keeps_recent_versions() {
+    let l = Lab::new();
+    l.write("moi/a.txt", b"un");
+    let b = l.create(&[("moi", true)]);
+    for n in 0..7 {
+        l.write("moi/a.txt", format!("{n}").as_bytes());
+        l.run(&b);
+    }
+    let versions = || l.app.known_vault(&b.id).unwrap().versions().unwrap();
+    let recent: Vec<_> = versions()[..5].iter().map(|v| v.id.clone()).collect();
+    fs::File::create(l.at("moi/enorme"))
+        .unwrap()
+        .set_len(8 << 40)
+        .unwrap();
+    let fails = || {
+        let e = l
+            .app
+            .run(&b.id, Launch::default(), &GO, &mut |_| {})
+            .unwrap_err();
+        assert!(matches!(e, Error::NotEnoughSpace { .. }), "{e:?}");
+    };
+    fails();
+    assert_eq!(versions().len(), 7, "rien n'est effacé sans accord");
+    let options = Options {
+        when_full: backupme_core::settings::WhenFull::MakeRoom,
+        ..Options::default()
+    };
+    l.app.update_options(&b.id, options).unwrap();
+    fails();
+    let left: Vec<_> = versions().iter().map(|v| v.id.clone()).collect();
+    assert_eq!(left, recent);
+    let last = l.app.get(&b.id).unwrap().runs[0].clone();
+    assert_eq!(last.outcome, Outcome::Failed);
+    assert!(matches!(last.error, Some(Error::NotEnoughSpace { .. })));
+}
+
+#[test]
+#[ignore = "demande le programme restic"]
+fn scheduled_runs_wait_retry_and_report_damage() {
+    let l = Lab::new();
+    l.write("moi/a.bin", &noise(300_000));
+    let b = l.create(&[("moi", true)]);
+    let auto = || {
+        let launch = Launch {
+            scheduled: true,
+            ..Launch::default()
+        };
+        l.app.run(&b.id, launch, &GO, &mut |_| {})
+    };
+    let mut p = Preferences {
+        wait_on_battery: false,
+        paused_until: Some(jiff::Timestamp::MAX),
+        ..Preferences::default()
+    };
+    l.app.set_preferences(p.clone()).unwrap();
+    assert_eq!(auto().unwrap_err(), Error::Deferred);
+    p.paused_until = None;
+    l.app.set_preferences(p).unwrap();
+    let mut options = Options {
+        paused: true,
+        ..Options::default()
+    };
+    l.app.update_options(&b.id, options).unwrap();
+    assert_eq!(auto().unwrap_err(), Error::Deferred);
+    options.paused = false;
+    l.app.update_options(&b.id, options).unwrap();
+
+    let busy = fs::File::create(l.at("reglages/travail.verrou")).unwrap();
+    busy.lock().unwrap();
+    assert_eq!(auto().unwrap_err(), Error::Busy);
+    drop(busy);
+    assert!(l.app.get(&b.id).unwrap().runs.is_empty());
+
+    auto().unwrap();
+    // Disque débranché : un seul échec noté, même après plusieurs essais.
+    fs::rename(l.at("disque"), l.at("debranche")).unwrap();
+    for _ in 0..3 {
+        assert_eq!(auto().unwrap_err(), Error::VaultMissing);
+    }
+    let runs = l.app.get(&b.id).unwrap().runs;
+    assert!(runs[0].scheduled);
+    assert_eq!(runs[0].error, Some(Error::VaultMissing));
+    assert!(runs.len() <= 3, "{} lignes", runs.len());
+    fs::rename(l.at("debranche"), l.at("disque")).unwrap();
+
+    // Un morceau du coffre disparaît : le contrôle suivant le dit.
+    for d in fs::read_dir(b.vault_path().join("data")).unwrap() {
+        for f in fs::read_dir(d.unwrap().path()).unwrap() {
+            fs::remove_file(f.unwrap().path()).unwrap();
+        }
+    }
+    let file = l.at("reglages/sauvegardes.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    json["backups"][0]["checked"] = serde_json::Value::Null;
+    fs::write(&file, json.to_string()).unwrap();
+    auto().unwrap();
+    assert!(l.app.get(&b.id).unwrap().damaged);
 }

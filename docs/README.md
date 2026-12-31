@@ -2,7 +2,7 @@
 
 *English users: go to the [quick start](en/01-quick-start.md).*
 
-BackupMe est en construction. Les sauvegardes se lancent à la main pour l'instant. La documentation décrit la version actuelle. Ce qui est seulement prévu se trouve dans une page à part.
+BackupMe est en construction. La documentation décrit la version actuelle. Ce qui est seulement prévu se trouve dans une page à part.
 
 ## Utiliser BackupMe
 

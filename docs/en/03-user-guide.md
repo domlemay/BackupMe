@@ -2,20 +2,18 @@
 
 This page describes the current version of BackupMe, screen by screen. It will grow with the application.
 
-> **Reminder:** you start backups by hand in this version. BackupMe does not do it for you.
-
 ## The menu on the left
 
 - **My backups** shows your backups and their latest result.
 - **Restore** lets you get files back.
-- **Status** shows whether the service is running and lets you run a test.
+- **Settings** controls speed and alerts, and shows whether the service is running.
 - **Help** contains the pages you are reading now. They are included in the application and can be read offline.
 
 The window is in French if your system is in French, and in English otherwise.
 
 ## Create a backup
 
-Click **New backup**. Creating one takes four screens, and you can go back at any time.
+Click **New backup**. Creating one takes five screens, and you can go back at any time.
 
 ### 1. Files
 
@@ -41,13 +39,31 @@ BackupMe also gives you a **recovery key**, which opens the vault if you forget 
 
 > **Without the password or the key, your files are lost.** BackupMe keeps no copy of either and cannot help you out.
 
-### 4. Summary
+### 4. Schedule
+
+**Frequency**: every hour, every day, every week, every month or **By hand**. If the computer was off at the planned time, the backup runs when it is back.
+
+**At each backup**, choose what happens to earlier versions:
+
+| Choice | What is kept |
+| --- | --- |
+| Keep earlier versions | Every version from the last day, then one a day for 7 days, one a week for 4 weeks and one a month for 12 months |
+| Replace the earlier version | Only the latest. A file deleted by mistake therefore leaves the vault at the next backup |
+
+**If space runs out**, choose what BackupMe does:
+
+- **Warn me and stop**: nothing is deleted without you.
+- **Delete the oldest versions**: BackupMe makes room, always keeping at least the 5 latest.
+
+**Reserve space on this disk** sets space aside so nothing else can fill it. BackupMe uses it when needed.
+
+### 5. Summary
 
 Check everything, then click **Create and back up now**.
 
-## Run a backup
+## Follow your backups
 
-In **My backups**, click **Back up now**. Only changes are copied, and older versions stay available.
+**My backups** shows the latest result and the next date. The small bars on the right sum up the latest backups. To avoid waiting for the planned time, click **Back up now**. Only changes are copied.
 
 | Result | Meaning |
 | --- | --- |
@@ -56,12 +72,53 @@ In **My backups**, click **Back up now**. Only changes are copied, and older ver
 | Failed | No new version. The message explains why, and earlier versions are intact |
 | Stopped | You stopped the backup. The next one reuses what is already copied |
 
-Keep the window open during a backup. If you close it, BackupMe first asks whether you want to stop everything.
+Planned backups run even when the window is closed and nobody is signed in. A planned backup that fails is tried again after 15 minutes, 1 hour, then 4 hours.
 
-- **Edit** changes the chosen files. Versions already saved do not change.
+### The Details screen
+
+Click **Details** to see the history, the schedule and the free space.
+
+- **Change schedule** changes the frequency, the versions kept and what happens if space runs out. A backup created with an older version of BackupMe keeps every version until you change this choice.
+- **Change files** changes the chosen files. Versions already saved do not change.
+- **Suspend** stops the schedule of this backup until you click **Resume**.
+- **Manage versions** lets you delete one, after asking for the password.
 - **Remove** takes the backup off the list, after asking for the password. The vault stays on its drive and can still be opened from **Restore**.
 
-Old versions are not deleted automatically yet, so the vault grows with your changes.
+Once a week, BackupMe reads back part of the vault to check that your files are still intact. All of it is read within 12 weeks.
+
+## The icon near the clock
+
+BackupMe stays active when you close the window. Its icon shows how your backups are doing, and its menu lets you:
+
+- reopen the window, with **Open BackupMe**;
+- get files back, with **Restore files**;
+- pause for one hour, for example during a presentation;
+- close BackupMe, with **Quit**. Planned backups continue, but you no longer get alerts.
+
+## Alerts
+
+BackupMe warns you when a backup fails, when nothing has succeeded for several days, when space is running low or when data in the vault is damaged. The warning comes back once a day while the problem lasts.
+
+In the window, click **See the problem** to read the cause and what to do.
+
+## Adjust BackupMe
+
+The **Settings** screen applies to all your backups.
+
+| Setting | Effect |
+| --- | --- |
+| Show the BackupMe icon when you sign in | Shows the icon and alerts as soon as you arrive |
+| Stay active when the window is closed | Keeps the icon and alerts |
+| Speed | **Quiet** lets your other programs go first. **Maximum** finishes as fast as possible |
+| Write limit | Slows down copying to the drive. 0 for no limit |
+| Wait when the computer is on battery | The backup runs once the computer is plugged in |
+| Alerts | The number of days without success and the free space that trigger a warning |
+
+### Open files, such as Outlook's
+
+On Windows, a program can lock the files it uses. Check **Back up files that are open, such as Outlook's** to copy them anyway. This needs an administrator account, and the service must be installed.
+
+> **Good to know:** your backups then run with all the rights of your administrator account. Leave this box empty if you do not need it.
 
 ## Get files back
 
@@ -85,9 +142,11 @@ If the computer is lost or broken, install BackupMe on another one, then plug in
 
 ## Is the service running?
 
-The service will handle the automatic backups of the next step. In this version it does not touch your files, and your backups work even when it is stopped.
+The service runs the backups, with the rights of the person who created them. Without it you can still back up by hand, but nothing happens on its own.
 
-The first box gives the answer.
+If it is missing or too old, **My backups** and **Settings** show a button to install or update it. An administrator must approve.
+
+The **Service status** box, in **Settings**, gives the answer.
 
 | Message | Meaning | What to do |
 | --- | --- | --- |
@@ -107,7 +166,7 @@ The service keeps running when the window is closed.
 
 The test proves that your computer can back up and recover files without damaging them.
 
-1. Open **Status**.
+1. Open **Settings**, then scroll down to **Backup test**.
 2. Click **Run the test**.
 3. Wait for the result. The test usually takes a few seconds, sometimes more on a slow computer.
 
@@ -127,7 +186,7 @@ A ✓ means the step passed, a ✕ means it failed. Times are in milliseconds: 1
 
 ## Check access to your folders
 
-The **Access to your folders** section shows whether the service will be able to read common folders. It only tries to open them. It copies nothing.
+The **Access to your folders** section shows whether the service can read common folders. It only tries to open them. It copies nothing.
 
 | Result | Meaning |
 | --- | --- |
@@ -136,9 +195,7 @@ The **Access to your folders** section shows whether the service will be able to
 | Partial access | Some accounts or drives can be read, others cannot |
 | No folder | This folder does not exist on the computer |
 
-The check covers every account on the computer. On a Mac, a refusal is normal until the permission is granted. The steps are in [Installation](02-installation.md).
-
-To repeat the check after a change, close and reopen the window.
+The check covers every account on the computer. On a Mac, a refusal is normal until the permission is granted. Click **Give access**, follow the steps, then click **Check again**. Details are in [Installation](02-installation.md).
 
 ## Protect your files well from today
 

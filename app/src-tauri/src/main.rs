@@ -1,23 +1,28 @@
 //! Fenêtre de BackupMe.
 //!
-//! Les sauvegardes lancées à la main tournent ici, avec les droits de la
-//! personne connectée. Le service, qui a plus de droits, ne touche encore à
-//! aucun fichier de l'utilisateur.
+//! Les sauvegardes sont confiées au service, qui les fait avec les droits de la
+//! personne connectée, même fenêtre fermée. Sans service, celles lancées à la
+//! main tournent ici.
 
 // Pas de console à côté de la fenêtre sous Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod background;
+mod service;
+
 use backupme_core::{
-    backups::{Backup, Backups, Destination, Error, NewBackup, Run, Secrets},
+    backups::{Backup, Backups, Destination, Error, Launch, NewBackup, Run, Secrets},
     client,
     disks::{self, Disk},
     explorer,
     protocol::{Command, Response},
     restic::{default_binary, Progress, Restic, Snapshot},
     selection::{Selection, Size},
+    settings::{Options, Preferences},
     vault::{self, Item, Place, Restored, Vault},
 };
 use serde::{Deserialize, Serialize};
+use service::{overview, Overview};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -27,7 +32,10 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 
 type Flag = Arc<AtomicBool>;
@@ -39,6 +47,8 @@ struct Desk {
     measures: Mutex<HashMap<String, Flag>>,
     /// Coffre ouvert avec un mot de passe, et la sauvegarde connue s'il y a lieu.
     opened: Mutex<Option<(Option<String>, Vault)>>,
+    /// Écran demandé par l'icône près de l'horloge.
+    view: Mutex<Option<String>>,
 }
 
 /// Trousseau du système : Windows, macOS ou Secret Service sous Linux.
@@ -245,8 +255,134 @@ fn print_page(window: WebviewWindow) -> Result<(), Error> {
 }
 
 #[tauri::command]
-async fn list_backups(app: AppHandle) -> Result<Vec<Backup>, Error> {
-    work(app, |_, desk| desk.backups.list()).await
+async fn get_overview(app: AppHandle) -> Result<Overview, Error> {
+    work(app, |_, desk| overview(&desk.backups, None)).await
+}
+
+#[tauri::command]
+async fn set_options(app: AppHandle, id: String, options: Options) -> Result<(), Error> {
+    work(app, move |app, desk| {
+        desk.backups.update_options(&id, options)?;
+        background::refresh(app);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn set_preferences(app: AppHandle, preferences: Preferences) -> Result<(), Error> {
+    work(app, move |app, desk| {
+        desk.backups.set_preferences(preferences)?;
+        follow_session(app, desk);
+        background::refresh(app);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn toggle_pause(app: AppHandle) -> Result<(), Error> {
+    work(app, |app, desk| {
+        background::toggle_pause(desk)?;
+        background::refresh(app);
+        Ok(())
+    })
+    .await
+}
+
+/// Lance BackupMe à l'ouverture de session, ou non, selon les réglages.
+fn follow_session(app: &AppHandle, desk: &Desk) {
+    // Un programme de développement ne doit pas s'installer sur l'ordinateur.
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let Ok(p) = desk.backups.preferences() else {
+        return;
+    };
+    let auto = app.autolaunch();
+    if auto.is_enabled().unwrap_or(false) != p.start_with_session {
+        let done = if p.start_with_session {
+            auto.enable()
+        } else {
+            auto.disable()
+        };
+        if let Err(e) = done {
+            eprintln!("Ouverture de session : {e}");
+        }
+    }
+}
+
+/// `install`, `uninstall`, `allow_open_files` ou `deny_open_files`. Le système
+/// demande l'accord d'un administrateur.
+#[tauri::command]
+async fn change_service(app: AppHandle, action: String) -> Result<(), Error> {
+    work(app, move |app, _| {
+        match action.as_str() {
+            "install" => {
+                service::install()?;
+                // Le temps que le service ouvre son canal.
+                for _ in 0..20 {
+                    if client::call(Command::Status).is_ok() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+            }
+            "uninstall" => service::uninstall()?,
+            "allow_open_files" => service::allow_open_files(true)?,
+            "deny_open_files" => service::allow_open_files(false)?,
+            _ => return Err(Error::NotFound),
+        }
+        background::refresh(app);
+        Ok(())
+    })
+    .await
+}
+
+/// Ouvre les Réglages de macOS à « Accès complet au disque », et montre le
+/// programme à y ajouter.
+#[tauri::command]
+fn open_disk_access() {
+    #[cfg(target_os = "macos")]
+    for args in [
+        &[
+            "-R",
+            "/Library/Application Support/BackupMe/bin/backupme-service",
+        ][..],
+        &["x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"][..],
+    ] {
+        let _ = std::process::Command::new("/usr/bin/open")
+            .args(args)
+            .status();
+    }
+}
+
+/// Écran demandé avant que la fenêtre soit prête.
+#[tauri::command]
+fn asked_view(desk: State<'_, Desk>) -> Option<String> {
+    hold(&desk.view).take()
+}
+
+fn open_window(app: &AppHandle, view: &str) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = w.emit("view", view);
+        return;
+    }
+    *hold(&app.state::<Desk>().view) = Some(view.to_owned());
+    let Some(config) = app.config().app.windows.first().cloned() else {
+        return;
+    };
+    let app = app.clone();
+    // Sous Windows, créer une fenêtre dans un événement bloquerait l'application.
+    std::thread::spawn(move || {
+        let made = WebviewWindowBuilder::from_config(&app, &config).and_then(|b| b.build());
+        if let Err(e) = made {
+            eprintln!("Fenêtre : {e}");
+        }
+    });
 }
 
 #[tauri::command]
@@ -276,11 +412,33 @@ async fn forget_backup(app: AppHandle, id: String, password: String) -> Result<(
 }
 
 #[tauri::command]
-async fn run_backup(app: AppHandle, id: String, password: Option<String>) -> Result<Run, Error> {
+/// Rend `null` si le service s'en charge : la fenêtre peut alors se fermer.
+async fn run_backup(
+    app: AppHandle,
+    id: String,
+    password: Option<String>,
+) -> Result<Option<Run>, Error> {
     work(app, move |app, desk| {
+        if password.is_some() {
+            let v = desk
+                .backups
+                .unlock(&id, password.as_deref().unwrap_or_default())?;
+            desk.backups.renew_key(&id, &v)?;
+        }
+        let now = overview(&desk.backups, password.is_some().then_some(&id))?;
+        let managed = now.backups.iter().any(|b| b.backup.id == id && b.managed);
+        if managed {
+            service::ask(Command::Run { id })?;
+            return Ok(None);
+        }
+        let launch = Launch {
+            password: password.as_deref(),
+            ..Launch::default()
+        };
         desk.long_job(|flag| {
             desk.backups
-                .run(&id, password.as_deref(), flag, &mut |p| show(app, p))
+                .run(&id, launch, flag, &mut |p| show(app, p))
+                .map(Some)
         })
     })
     .await
@@ -293,6 +451,15 @@ fn show(app: &AppHandle, p: Progress) {
 #[tauri::command]
 fn cancel_job(desk: State<'_, Desk>) {
     desk.cancel();
+}
+
+/// Arrête une sauvegarde que fait le service.
+#[tauri::command]
+async fn cancel_task(app: AppHandle, id: String) -> Result<(), Error> {
+    work(app, move |_, _| {
+        service::ask(Command::Cancel { id }).map(|_| ())
+    })
+    .await
 }
 
 /// Ouvre un coffre avec un mot de passe : une sauvegarde de la liste, ou un
@@ -324,6 +491,25 @@ fn close_vault(desk: State<'_, Desk>) {
 #[tauri::command]
 async fn versions(app: AppHandle, source: Source) -> Result<Vec<Snapshot>, Error> {
     work(app, move |_, desk| Ok(desk.vault(&source)?.versions()?)).await
+}
+
+/// Efface une version pour de bon. Le mot de passe est toujours exigé.
+#[tauri::command]
+async fn delete_version(
+    app: AppHandle,
+    id: String,
+    version: String,
+    password: String,
+) -> Result<(), Error> {
+    work(app, move |_, desk| {
+        let vault = desk.backups.unlock(&id, &password)?;
+        // Seulement une version qui existe : jamais un texte donné à restic.
+        if !vault.versions()?.iter().any(|v| v.id == version) {
+            return Err(Error::NotFound);
+        }
+        desk.long_job(|flag| Ok(vault.forget_one(&version, flag)?))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -380,15 +566,20 @@ async fn quit(app: AppHandle) {
     app.exit(0);
 }
 
+/// Démarrage avec la session : l'icône seulement, sans fenêtre.
+const HIDDEN: &str = "--hidden";
+
 fn main() {
     tauri::Builder::default()
         // Deux fenêtres écriraient dans le même fichier de réglages.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            open_window(app, "");
         }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![HIDDEN]),
+        ))
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(Desk {
@@ -401,7 +592,15 @@ fn main() {
                 busy: Mutex::default(),
                 measures: Mutex::default(),
                 opened: Mutex::default(),
+                view: Mutex::default(),
             });
+            app.manage(background::Memory::default());
+            let app = app.handle();
+            background::start(app)?;
+            follow_session(app, &app.state::<Desk>());
+            if !std::env::args().any(|a| a == HIDDEN) {
+                open_window(app, "");
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -423,7 +622,14 @@ fn main() {
             new_recovery_key,
             save_recovery_key,
             print_page,
-            list_backups,
+            get_overview,
+            set_options,
+            set_preferences,
+            toggle_pause,
+            change_service,
+            open_disk_access,
+            asked_view,
+            cancel_task,
             create_backup,
             update_selection,
             forget_backup,
@@ -432,6 +638,7 @@ fn main() {
             open_vault,
             close_vault,
             versions,
+            delete_version,
             browse,
             restore,
             quit
@@ -439,8 +646,20 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("la fenêtre n'a pas pu démarrer")
         .run(|app, event| {
-            if let RunEvent::Exit = event {
-                app.state::<Desk>().stop();
+            match event {
+                RunEvent::Exit => app.state::<Desk>().stop(),
+                // Dernière fenêtre fermée : l'icône près de l'horloge reste.
+                RunEvent::ExitRequested {
+                    code: None, api, ..
+                } => {
+                    let p = app.state::<Desk>().backups.preferences();
+                    if p.is_ok_and(|p| p.stay_active) {
+                        api.prevent_exit();
+                    }
+                }
+                #[cfg(target_os = "macos")]
+                RunEvent::Reopen { .. } => open_window(app, ""),
+                _ => {}
             }
         });
 }

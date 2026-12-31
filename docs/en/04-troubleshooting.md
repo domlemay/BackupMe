@@ -4,19 +4,40 @@ Find the message you see, then follow the steps in order.
 
 ## Vault not found
 
-The backup drive is probably unplugged. Plug it in, then try again. On Windows, also check that its letter has not changed. If it has, open the backup with **Open another backup…** in **Restore**.
+The backup drive is probably unplugged. Plug it in, then try again. On Windows, also check that its letter has not changed. If it has, give it the same one again in Windows **Disk Management**. To only get files back, use **Open another backup…** in **Restore**.
 
 ## Not enough space
 
-BackupMe stops before filling the drive and deletes nothing. Free some space, or create a new backup on a larger drive.
+BackupMe stops before filling the drive and deletes nothing without your approval. You have three choices:
+
+- free up space on the drive, then click **I freed up space, resume**;
+- delete old versions with **Manage versions**, in **Details**;
+- choose **Delete the oldest versions** in **Change schedule**.
+
+If none of this is enough, create a new backup on a larger drive.
 
 ## Some files could not be read
 
 Click **See the list**. The most common causes:
 
-- a file open in another program, especially on Windows: close it, then run the backup again;
+- a file open in another program, especially on Windows: close it, then run the backup again. With an administrator account, the **Open files** option in **Settings** can also copy it;
 - an unplugged drive;
-- on a Mac, a folder you refused access to: open **System Settings**, **Privacy & Security**, then **Full Disk Access**, and add BackupMe.
+- on a Mac, a folder protected by macOS: in **Settings**, under **Access to your folders**, click **Give access**.
+
+## A planned backup did not run
+
+1. In **My backups**, see whether a message asks you to install or update the service.
+2. Check that the backup is not **Suspended** and that BackupMe is not paused.
+3. Check that the drive was plugged in and the computer was on. On battery, BackupMe waits until the computer is plugged in, unless you uncheck that setting.
+4. Click **Back up now**. If it fails, the message explains why.
+
+## Some data in the vault is damaged
+
+BackupMe read back part of the vault and some data no longer matches. The drive may be failing.
+
+1. Do not delete anything. Intact files can still be restored.
+2. Create a new backup, preferably on another drive.
+3. Keep the old vault as long as you might need an earlier version.
 
 ## The password is rejected
 
@@ -28,7 +49,7 @@ BackupMe keeps a key in the system keychain so it does not ask for the password 
 
 ## The service is not responding
 
-1. Click **Check again**. Right after start-up, the service may need a moment.
+1. If a button offers to install or update the service, click it. Otherwise, click **Check again**. Right after start-up, the service may need a moment.
 2. Restart the computer, then reopen BackupMe.
 3. If the message comes back, restart the service by hand:
 
@@ -38,11 +59,11 @@ BackupMe keeps a key in the system keychain so it does not ask for the password 
 | macOS | In Terminal: `sudo launchctl kickstart -k system/app.backupme.service` |
 | Linux | In a terminal: `sudo systemctl restart backupme` |
 
-4. If the command says the service does not exist, it is not installed. Follow the [Installation](02-installation.md) page.
+4. If the command says the service does not exist, click **Install the service** in **Settings**.
 
 ## restic engine: Not found
 
-The restic program is missing next to the service. Repeat the "Build the application" and "Install the service" steps of the [Installation](02-installation.md) page. The most common cause is skipping the line that copies `restic` into `target/release`.
+The restic program is missing next to the service. In **Settings**, click **Remove the service**, then **Install the service**. If the message comes back, repeat the "Build the application" steps of the [Installation](02-installation.md) page.
 
 An antivirus may also have quarantined restic. Check its history.
 
@@ -82,7 +103,7 @@ Open an issue on GitHub: https://github.com/domlemay/BackupMe/issues
 Include:
 
 - your system and its version, for example Windows 11 or macOS 27;
-- the service version, shown under **Status**;
+- the service version, shown at the bottom of **Settings**;
 - the exact message, or a screenshot;
 - what you were doing just before.
 

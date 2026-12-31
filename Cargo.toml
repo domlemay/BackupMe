@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/service", "app/src-tauri"]
-default-members = ["crates/core", "crates/service"]
+members = ["crates/account", "crates/core", "crates/service", "app/src-tauri"]
+default-members = ["crates/account", "crates/core", "crates/service"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.3.0"
 edition = "2021"
 license = "GPL-3.0-only"
 

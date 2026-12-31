@@ -29,27 +29,17 @@ In PowerShell:
 git clone https://github.com/domlemay/BackupMe.git
 cd BackupMe
 node scripts/fetch-restic.mjs
-cargo build --release
-Copy-Item vendor\restic\restic.exe target\release\
+node scripts/prepare-service.mjs
 cd app
 npm.cmd ci
 npx.cmd tauri build --no-bundle
 ```
 
-### 3. Install the service
+### 3. Open the window and install the service
 
-Open PowerShell with **Run as administrator**, go to the `BackupMe` folder, then:
-
-```powershell
-.\target\release\backupme-service.exe install
-.\target\release\backupme-service.exe status
-```
-
-The second command should print the service version.
-
-### 4. Open the window
-
-Double-click `target\release\backupme-app.exe`.
+1. Double-click `target\release\backupme-app.exe`.
+2. In **Settings**, click **Install the service**, then accept the Windows prompt.
+3. At the bottom of the page, check that **The service is running** appears.
 
 ## macOS
 
@@ -67,28 +57,28 @@ In Terminal:
 git clone https://github.com/domlemay/BackupMe.git
 cd BackupMe
 node scripts/fetch-restic.mjs
-cargo build --release
-cp vendor/restic/restic target/release/
+node scripts/prepare-service.mjs
 cd app
 npm ci
 npx tauri build --no-bundle
 cd ..
 ```
 
-### 3. Install the service
-
-You will be asked for your Mac password.
+### 3. Open the window and install the service
 
 ```sh
-sudo target/release/backupme-service install
-target/release/backupme-service status
+./target/release/backupme-app
 ```
 
-The second command should print the service version.
+In **Settings**, click **Install the service**, then enter your Mac password. **The service is running** should appear at the bottom of the page.
 
 ### 4. Allow access to your folders
 
 macOS protects your personal folders from every program, even a backup service. Without this permission, the service cannot read Desktop, Documents, Downloads, Mail, iCloud Drive or most external drives.
+
+The easiest way is through BackupMe: in **Settings**, under **Access to your folders**, click **Give access**. The macOS settings and the Finder open. Drag `backupme-service` into the list, then turn on its switch.
+
+To do it by hand:
 
 1. Open the Apple menu, then **System Settings**.
 2. Choose **Privacy & Security**, then **Full Disk Access**.
@@ -103,13 +93,7 @@ sudo launchctl kickstart -k system/app.backupme.service
 
 From macOS 27.3, the system may offer to limit access to some folders. BackupMe was tested with full access. A folder you leave out cannot be read.
 
-Full access lets the service read every file on the Mac. You can remove it in the same place at any time. After a BackupMe update, macOS may ask for it again.
-
-### 5. Open the window
-
-```sh
-./target/release/backupme-app
-```
+Full access lets the service read every file on the Mac. You can remove it in the same place at any time. After a BackupMe update, look at **Access to your folders** again: macOS may ask for it again.
 
 ## Linux (Ubuntu and Debian)
 
@@ -129,40 +113,35 @@ Add [Node.js 22](https://nodejs.org/en/download) and [Rust](https://rustup.rs).
 git clone https://github.com/domlemay/BackupMe.git
 cd BackupMe
 node scripts/fetch-restic.mjs
-cargo build --release
-cp vendor/restic/restic target/release/
+node scripts/prepare-service.mjs
 cd app
 npm ci
 npx tauri build --no-bundle
 cd ..
 ```
 
-### 3. Install the service
-
-```sh
-sudo target/release/backupme-service install
-target/release/backupme-service status
-```
-
-The second command should print the service version.
-
-### 4. Open the window
+### 3. Open the window and install the service
 
 ```sh
 ./target/release/backupme-app
 ```
 
+In **Settings**, click **Install the service**, then enter an administrator's password. **The service is running** should appear at the bottom of the page.
+
 ## Update
 
-1. Close the BackupMe window.
+1. Quit BackupMe with the icon near the clock, then **Quit**.
 2. In the `BackupMe` folder, run `git pull`.
-3. Repeat the "Build the application" steps, without the `git clone` line, then "Install the service".
+3. Repeat the "Build the application" steps, without the `git clone` line.
+4. Reopen the window. If it shows **The service needs an update**, click **Update the service**.
 
-Installing replaces the service already in place. You do not need to remove it first.
+You do not need to remove the old service first.
 
 ## Uninstall
 
-In the `BackupMe` folder:
+In **Settings**, click **Remove the service**, then quit BackupMe. Your vaults stay on their drives.
+
+You can also use a terminal, in the `BackupMe` folder:
 
 | System | Command |
 | --- | --- |
