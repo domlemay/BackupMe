@@ -257,39 +257,107 @@ fn is_elevated(token: HANDLE) -> bool {
         .is_ok_and(|b| unsafe { (*b.as_ptr().cast::<TOKEN_ELEVATION>()).TokenIsElevated != 0 })
 }
 
-/// Le jeton aux pleins droits d'un administrateur, ou au contraire son jeton
-/// ordinaire. Un compte sans droits particuliers garde le sien.
+/// Le jeton aux pleins droits d'un administrateur, ou au contraire un jeton
+/// qui n'en a aucun.
 fn with_rights(token: OwnedHandle, full: bool) -> io::Result<OwnedHandle> {
-    if is_elevated(raw(&token)) == full {
-        return Ok(token);
-    }
-    if let Ok(info) = token_info(raw(&token), TokenLinkedToken) {
-        // SAFETY: Windows a rempli ce tampon avec un TOKEN_LINKED_TOKEN, dont
-        // la poignée nous appartient.
-        let linked = owned(unsafe { (*info.as_ptr().cast::<TOKEN_LINKED_TOKEN>()).LinkedToken });
-        if is_elevated(raw(&linked)) == full {
-            return primary(raw(&linked));
-        }
-    }
+    let token = if is_elevated(raw(&token)) == full {
+        token
+    } else {
+        linked(&token, full).unwrap_or(token)
+    };
     if full {
-        return Ok(token);
+        Ok(token)
+    } else {
+        ordinary(&token)
     }
+}
+
+/// L'autre jeton de la même session, quand le contrôle de compte en a fait deux.
+fn linked(token: &OwnedHandle, full: bool) -> Option<OwnedHandle> {
+    let info = token_info(raw(token), TokenLinkedToken).ok()?;
+    // SAFETY: Windows a rempli ce tampon avec un TOKEN_LINKED_TOKEN, dont la
+    // poignée nous appartient.
+    let other = owned(unsafe { (*info.as_ptr().cast::<TOKEN_LINKED_TOKEN>()).LinkedToken });
+    if is_elevated(raw(&other)) != full {
+        return None;
+    }
+    primary(raw(&other)).ok()
+}
+
+/// Retire le groupe des administrateurs et tous les privilèges, dont celui qui
+/// lit les fichiers interdits. Vaut aussi quand le contrôle de compte est
+/// désactivé, car il n'y a alors qu'un jeton, aux pleins droits.
+fn ordinary(token: &OwnedHandle) -> io::Result<OwnedHandle> {
+    let info = token_info(raw(token), TokenUser)?;
+    // SAFETY: Windows a rempli ce tampon avec un TOKEN_USER.
+    let user = unsafe { (*info.as_ptr().cast::<TOKEN_USER>()).User.Sid };
+    let mut admins = [0u64; 9]; // SECURITY_MAX_SID_SIZE, 68 octets
+    let mut size = mem::size_of_val(&admins) as u32;
     let mut out = null_mut();
-    // SAFETY: rend une poignée neuve en cas de succès.
-    unsafe {
+    // SAFETY: les tampons vivent pendant les appels, et le jeton rendu est neuf.
+    let made = unsafe {
+        check(CreateWellKnownSid(
+            WinBuiltinAdministratorsSid,
+            null_mut(),
+            admins.as_mut_ptr().cast(),
+            &mut size,
+        ))?;
+        let disabled = SID_AND_ATTRIBUTES {
+            Sid: admins.as_mut_ptr().cast(),
+            Attributes: 0,
+        };
         check(CreateRestrictedToken(
-            raw(&token),
-            LUA_TOKEN,
-            0,
-            null(),
+            raw(token),
+            DISABLE_MAX_PRIVILEGE,
+            1,
+            &disabled,
             0,
             null(),
             0,
             null(),
             &mut out,
-        ))?
+        ))?;
+        owned(out)
     };
-    Ok(owned(out))
+    // Ce qui est créé appartient à la personne, plus aux administrateurs.
+    let owner = TOKEN_OWNER { Owner: user };
+    let access = wide(format!("D:(A;;GA;;;SY)(A;;GA;;;{})", sid_text(user)?));
+    let mut descriptor = null_mut();
+    // SAFETY: `user` pointe dans son tampon, et le descripteur est libéré.
+    unsafe {
+        check(SetTokenInformation(
+            raw(&made),
+            TokenOwner,
+            (&raw const owner).cast(),
+            mem::size_of_val(&owner) as u32,
+        ))?;
+        check(ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            access.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            null_mut(),
+        ))?;
+        let (mut present, mut acl, mut defaulted) = (0, null_mut(), 0);
+        let done = check(GetSecurityDescriptorDacl(
+            descriptor,
+            &mut present,
+            &mut acl,
+            &mut defaulted,
+        ))
+        .and_then(|()| {
+            let dacl = TOKEN_DEFAULT_DACL { DefaultDacl: acl };
+            let size = (mem::size_of_val(&dacl) + usize::from((*acl).AclSize)) as u32;
+            check(SetTokenInformation(
+                raw(&made),
+                TokenDefaultDacl,
+                (&raw const dacl).cast(),
+                size,
+            ))
+        });
+        LocalFree(descriptor);
+        done?;
+    }
+    Ok(made)
 }
 
 /// Nom et domaine d'un compte.

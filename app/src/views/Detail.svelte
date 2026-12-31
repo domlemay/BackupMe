@@ -112,8 +112,7 @@
     <div>
       <h1>{row.name}</h1>
       <p>
-        {#if last?.files}{t.wizard.files(number(last.files), last.files === 1)}, {bytes(last.bytes)},
-        {/if}{row.options.paused ? d.paused : scheduleText(row.options.schedule)}
+        {#if last?.files}{t.wizard.files(number(last.files), last.files === 1)}, {bytes(last.bytes)},{" "}{/if}{row.options.paused ? d.paused : scheduleText(row.options.schedule)}
       </p>
     </div>
     <div class="actions">

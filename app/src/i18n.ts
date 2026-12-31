@@ -140,7 +140,11 @@ const fr = {
         ? n === 1
           ? "Votre sauvegarde est sans problème"
           : "Votre sauvegarde a un problème"
-        : `${n} sauvegardes sur ${of} sont sans problème`,
+        : n > 1
+            ? `${n} sauvegardes sur ${of} sont sans problème`
+            : n === 1
+              ? `1 sauvegarde sur ${of} est sans problème`
+              : "Vos sauvegardes ont besoin de vous",
     steps: {
       vault_missing: [
         "Rebranchez le disque de sauvegarde et vérifiez qu’il apparaît dans l’ordinateur.",
