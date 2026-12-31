@@ -600,7 +600,7 @@ fn copies_open_alone_and_never_replace_something_else() {
         .is_err());
 
     // Deux vieux mois : le plus ancien laisse sa place.
-    let months = l.at("archives/BackupMe/Projets clients, copies du mois");
+    let months = l.at("archives/BackupMe/Projets clients, archives");
     l.run(&b);
     let names = || -> Vec<String> {
         let mut v: Vec<_> = fs::read_dir(&months)

@@ -4,7 +4,7 @@ Application de bureau pour sauvegarder automatiquement des fichiers et des dossi
 
 *Desktop application for automatic file and folder backups on Windows, macOS and Linux. [English documentation](docs/en/01-quick-start.md).*
 
-> **État : étape 3 sur 8, automatique et surveillé.** L'application sauvegarde les fichiers choisis dans un coffre chiffré sur un disque local, selon un horaire, et les restaure. Les NAS, les clouds et les serveurs sont la prochaine étape. Il n'y a pas encore d'installateur public.
+> **État : étape 4 sur 8, toutes les destinations.** L'application sauvegarde les fichiers choisis dans un coffre chiffré, selon un horaire, et les restaure. Le coffre va sur un disque, un NAS ou dans un dossier cloud, avec des copies ailleurs. Les serveurs SFTP sont la prochaine partie. Il n'y a pas encore d'installateur public.
 
 ![L'écran Mes sauvegardes de BackupMe, avec trois sauvegardes d'exemple](docs/images/fr/accueil.webp)
 

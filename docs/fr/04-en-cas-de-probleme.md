@@ -8,6 +8,14 @@ Le disque de sauvegarde est probablement débranché. Branchez-le, puis réessay
 
 ![L'écran Détails quand le coffre est introuvable, avec les gestes à faire](../images/fr/probleme.webp)
 
+## Une copie n'est pas à jour
+
+La sauvegarde principale n'est pas touchée. Dans **Détails**, la section **Copies ailleurs** donne la raison.
+
+1. Rebranchez le disque de la copie. Pour un NAS, ouvrez son dossier dans l'explorateur de fichiers ou le Finder pour le reconnecter.
+2. Cliquez sur **Sauvegarder maintenant**. La copie se fait à la fin.
+3. Si cet endroit n'existe plus, cliquez sur **Retirer** à côté de la copie, puis ajoutez-en une autre.
+
 ## Il manque de la place
 
 BackupMe s'arrête avant de remplir le disque et n'efface rien sans votre accord. Vous avez trois choix :

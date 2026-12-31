@@ -14,16 +14,12 @@ The encrypted vault already exists. Readable copies will be added as a second ch
 
 ## Where to store the backup
 
-In addition to drives, already available:
+In addition to drives, NAS and clouds, already available:
 
-- **Quick copy to a USB key**, with a button.
-- **NAS**, a shared folder on the network.
-- **Cloud**: OneDrive, SharePoint, Google Drive or iCloud, through their folder on the computer, on Windows and macOS. The backup then takes up space on the computer too.
 - **Server or VPS**, over an SFTP connection.
 
 ## Also planned
 
-- A full copy every month, separate from the others, in another place.
 - An automatic restore test every month.
 - Searching for a file in earlier versions.
 
@@ -33,8 +29,8 @@ In addition to drives, already available:
 | --- | --- |
 | 1. Foundations | The service, the window and the test. Done |
 | 2. Back up and restore | Your real files, in an encrypted vault on a local drive. Done |
-| 3. Automatic and monitored | Schedule, alerts, disk space and old versions. This is the current version |
-| 4. Every destination | USB, NAS, cloud, server, extra copies and the monthly full copy |
+| 3. Automatic and monitored | Schedule, alerts, disk space and old versions. Done |
+| 4. Every destination | USB, NAS, cloud, extra copies and the monthly full copy. This is the current version. Servers are still to come |
 | 5. Readable copies | Copies that open without BackupMe |
 | 6. Databases and virtual machines | Commands before and after the backup |
 | 7. Public beta | Installers for Windows, macOS and Linux |

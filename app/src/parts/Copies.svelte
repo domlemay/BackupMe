@@ -4,6 +4,7 @@
   import { during, job } from "../job.svelte";
   import { refresh } from "../overview.svelte";
   import { join } from "../rules";
+  import { mountOf } from "../places";
   import { working } from "../runs.svelte";
   import Choice from "./Choice.svelte";
   import Dialog from "./Dialog.svelte";
@@ -29,6 +30,13 @@
   /** Une copie rapide occupe la fenêtre sous ce nom. */
   const quickId = $derived(`copy:${row.id}`);
   const copying = $derived(job.id === quickId);
+
+  /** Un disque qui brise emporte la sauvegarde et la copie. Un cloud l'envoie ailleurs. */
+  const sameDisk = $derived.by(() => {
+    if (!folder || clouds.some((x) => folder.startsWith(x.path))) return false;
+    const mount = mountOf(folder, disks);
+    return mount !== undefined && mount === mountOf(row.folder, disks);
+  });
 
   async function open(kind: "add" | "quick"): Promise<void> {
     error = done = "";
@@ -118,6 +126,7 @@
     <div class="panel">
       <h2>{form === "add" ? c.addTitle : c.quickTitle}</h2>
       <PlacePicker bind:folder {disks} {clouds} />
+      {#if sameDisk}<p class="notice"><Icon name="warn" />{c.sameDisk}</p>{/if}
       {#if form === "add"}
         <fieldset>
           <Choice name="when" title={c.each} help={c.eachHelp} checked={!monthly} onpick={() => (monthly = false)} />

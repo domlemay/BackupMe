@@ -123,7 +123,7 @@ impl Backups {
         let name = folder_name(&b.name)?;
         let folder = match when {
             When::Backup => parent.join(name),
-            When::Month { .. } => parent.join(format!("{name}, copies du mois")),
+            When::Month { .. } => parent.join(format!("{name}, archives")),
         };
         let used = b.folder == folder || b.copies.iter().any(|c| c.folder == folder);
         // Un endroit retiré puis remis reprend ses copies.
