@@ -17,5 +17,6 @@ pub mod restic;
 pub mod schedule;
 pub mod selection;
 pub mod selftest;
+pub mod server;
 pub mod settings;
 pub mod vault;
