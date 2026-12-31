@@ -6,6 +6,18 @@ Application de bureau pour sauvegarder automatiquement des fichiers et des dossi
 
 > **État : étape 3 sur 8, automatique et surveillé.** L'application sauvegarde les fichiers choisis dans un coffre chiffré sur un disque local, selon un horaire, et les restaure. Les NAS, les clouds et les serveurs sont la prochaine étape. Il n'y a pas encore d'installateur public.
 
+![L'écran Mes sauvegardes de BackupMe, avec trois sauvegardes d'exemple](docs/images/fr/accueil.webp)
+
+## Aperçu
+
+| Choisir quoi protéger | Choisir quand et combien de temps |
+| --- | --- |
+| ![Première étape : cocher les dossiers à sauvegarder](docs/images/fr/creer-1-fichiers.webp) | ![Quatrième étape : l'horaire et les versions gardées](docs/images/fr/creer-4-horaire.webp) |
+| **Récupérer un fichier** | **Comprendre un problème** |
+| ![L'écran Restaurer, avec les versions et les fichiers cochés](docs/images/fr/restaurer.webp) | ![Une sauvegarde échouée, avec la cause et les gestes à faire](docs/images/fr/probleme.webp) |
+
+Les noms et les fichiers montrés sont des exemples. L'interface existe aussi en anglais.
+
 ## Documentation
 
 | Vous êtes | Commencez par |

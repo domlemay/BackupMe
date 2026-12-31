@@ -1,6 +1,6 @@
 # Mode d'emploi
 
-Cette page décrit la version actuelle de BackupMe, écran par écran. Elle grandira avec l'application.
+Cette page décrit la version actuelle de BackupMe, écran par écran. Elle grandira avec l'application. Les noms et les fichiers des images sont des exemples.
 
 ## Le menu de gauche
 
@@ -27,9 +27,13 @@ Donnez un nom à la sauvegarde, puis cochez les dossiers et les fichiers à prot
 
 L'encadré vert calcule l'espace requis à mesure que vous cochez.
 
+![Étape 1 : trois dossiers cochés dans Documents et l'espace requis à droite](../images/fr/creer-1-fichiers.webp)
+
 ### 2. Destination
 
 Choisissez un disque et un dossier. BackupMe y crée un sous-dossier au nom de la sauvegarde. Un avertissement s'affiche si le disque contient aussi vos fichiers ou s'il n'y a pas assez de place.
+
+![Étape 2 : le choix du disque et du dossier, avec l'espace libre](../images/fr/creer-2-destination.webp)
 
 ### 3. Protection
 
@@ -38,6 +42,8 @@ Choisissez un mot de passe d'au moins 10 caractères. Une phrase facile à reten
 BackupMe vous donne aussi une **clé de récupération**, qui ouvre le coffre si vous oubliez le mot de passe. Imprimez-la ou enregistrez-la sur un autre appareil, puis cochez **J'ai rangé la clé ailleurs que sur cet ordinateur**. Elle n'est montrée qu'ici.
 
 > **Sans le mot de passe ni la clé, vos fichiers sont perdus.** BackupMe ne garde aucune copie de l'un ou de l'autre et ne peut pas vous dépanner.
+
+![Étape 3 : le mot de passe à gauche et la clé de récupération à droite](../images/fr/creer-3-protection.webp)
 
 ### 4. Horaire
 
@@ -57,13 +63,19 @@ BackupMe vous donne aussi une **clé de récupération**, qui ouvre le coffre si
 
 **Réserver de l'espace sur ce disque** met de la place de côté pour que rien d'autre ne la remplisse. BackupMe l'utilise quand il en a besoin.
 
+![Étape 4 : une sauvegarde chaque jour à 20 h, qui garde les anciennes versions](../images/fr/creer-4-horaire.webp)
+
 ### 5. Résumé
 
 Vérifiez, puis cliquez sur **Créer et sauvegarder maintenant**.
 
+![Étape 5 : le résumé des choix, avec un lien Modifier à chaque ligne](../images/fr/creer-5-resume.webp)
+
 ## Suivre vos sauvegardes
 
 **Mes sauvegardes** montre le dernier résultat et la prochaine date. Les petites barres à droite résument les dernières sauvegardes. Pour ne pas attendre l'heure prévue, cliquez sur **Sauvegarder maintenant**. Seuls les changements sont copiés.
+
+![L'écran Mes sauvegardes : le résultat, la prochaine date et les barres de chaque sauvegarde](../images/fr/accueil.webp)
 
 | Résultat | Signification |
 | --- | --- |
@@ -77,6 +89,8 @@ Les sauvegardes prévues se font même si la fenêtre est fermée et si personne
 ### L'écran Détails
 
 Cliquez sur **Détails** pour voir l'historique, l'horaire et l'espace libre.
+
+![L'écran Détails : les dernières sauvegardes à gauche, l'horaire et l'espace libre à droite](../images/fr/details.webp)
 
 - **Modifier l'horaire** change la fréquence, les versions gardées et ce qui arrive si l'espace manque. Une sauvegarde créée avec une ancienne version de BackupMe garde toutes ses versions tant que vous ne changez pas ce choix.
 - **Modifier les fichiers** change les fichiers choisis. Les versions déjà enregistrées ne changent pas.
@@ -101,9 +115,13 @@ BackupMe vous avertit quand une sauvegarde échoue, quand rien n'a réussi depui
 
 Dans la fenêtre, cliquez sur **Voir le problème** pour lire la cause et les gestes à faire.
 
+![Une sauvegarde échouée parce que le disque est débranché, avec les gestes à faire](../images/fr/probleme.webp)
+
 ## Régler BackupMe
 
 L'écran **Réglages** vaut pour toutes vos sauvegardes.
+
+![L'écran Réglages au complet, du démarrage jusqu'à l'accès aux dossiers](../images/fr/reglages.webp)
 
 | Réglage | Effet |
 | --- | --- |
@@ -128,6 +146,8 @@ Sous Windows, un programme peut bloquer les fichiers qu'il utilise. Cochez **Sau
 4. Choisissez où les remettre.
 5. Cliquez sur **Restaurer**, ou sur **Tout restaurer** pour la version au complet, puis entrez le mot de passe ou la clé de récupération.
 
+![L'écran Restaurer : les versions à gauche, les fichiers cochés à droite et l'endroit où les remettre](../images/fr/restaurer.webp)
+
 | Choix | Ce qui se passe |
 | --- | --- |
 | À côté de l'original | Rien n'est remplacé. Si l'original existe encore, la copie porte la mention « restauré » et la date |
@@ -145,6 +165,8 @@ Si l'ordinateur est perdu ou brisé, installez BackupMe sur un autre, puis branc
 Le service fait les sauvegardes, avec les droits de la personne qui les a créées. Sans lui, vous pouvez encore sauvegarder à la main, mais rien ne se fait tout seul.
 
 S'il manque ou s'il est trop vieux, **Mes sauvegardes** et **Réglages** affichent un bouton pour l'installer ou le mettre à jour. Un administrateur doit donner son accord.
+
+![L'avertissement affiché quand le service manque, avec le bouton Installer le service](../images/fr/installer-service.webp)
 
 L'encadré **État du service**, dans **Réglages**, donne la réponse.
 
@@ -183,6 +205,8 @@ BackupMe utilise un petit dossier témoin d'environ 7 Mo, qu'il crée puis effac
 | Comparer les fichiers | Chaque fichier restauré est identique à l'original |
 
 Un ✓ veut dire que l'étape a réussi, un ✕ qu'elle a échoué. Le temps est en millisecondes : 1 000 ms font une seconde.
+
+![Un essai réussi, avec les sept vérifications cochées](../images/fr/essai.webp)
 
 ## Vérifier l'accès à vos dossiers
 

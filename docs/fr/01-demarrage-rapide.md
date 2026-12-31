@@ -8,6 +8,8 @@ Ce guide s'adresse à tout le monde. Aucune connaissance en programmation n'est 
 
 BackupMe copie vos fichiers et dossiers importants à un autre endroit, dans un coffre chiffré, puis vous permet de les récupérer. Il le fait tout seul, à l'heure que vous choisissez, et vous avertit si quelque chose ne va pas.
 
+![L'écran Mes sauvegardes, avec trois sauvegardes d'exemple dont une en cours](../images/fr/accueil.webp)
+
 ## En 5 étapes
 
 1. **Installez BackupMe.** Suivez la page [Installation](02-installation.md) pour votre système. Il n'y a pas encore d'installateur public : pour l'instant, cette étape demande l'aide d'une personne à l'aise avec un terminal.

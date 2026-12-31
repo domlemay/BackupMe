@@ -8,6 +8,8 @@ This guide is for everyone. You do not need to know how to code to use the Backu
 
 BackupMe copies your important files and folders to another place, in an encrypted vault, then lets you get them back. It does this on its own, at the time you choose, and warns you if something goes wrong.
 
+![The My backups screen, with three sample backups, one of them running](../images/en/accueil.webp)
+
 ## In 5 steps
 
 1. **Install BackupMe.** Follow the [Installation](02-installation.md) page for your system. There is no public installer yet: for now, this step needs someone comfortable with a terminal.
