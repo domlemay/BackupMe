@@ -16,8 +16,11 @@
 [hidden] { display: none !important; }
 body { margin: 0; }
 #app { display: flex; min-height: 100vh; }
-nav {
+.side {
+  position: sticky;
+  top: 0;
   flex: 0 0 216px;
+  height: 100vh;
   padding: 24px 14px;
   background: var(--side);
   color: #fff;
@@ -42,7 +45,8 @@ nav {
     var(--orange);
   background-repeat: no-repeat;
 }
-.current { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px; background: #1d504d; }
+.tab { display: block; width: 100%; margin: 0 0 4px; padding: 0 12px; border: 0; background: none; color: #fff; text-align: left; }
+.tab[aria-current] { background: #1d504d; }
 main { flex: 1; min-width: 0; max-width: 760px; padding: 32px 40px; }
 h1 { margin: 0 0 4px; font-size: 32px; line-height: 1.15; }
 h2 { margin: 0; font-size: 18px; line-height: 1.3; }
