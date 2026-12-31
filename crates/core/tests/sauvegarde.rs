@@ -589,13 +589,18 @@ fn copies_open_alone_and_never_replace_something_else() {
     }
     let month = When::Month { keep: 2 };
     l.app.add_copy(&b.id, &l.at("autre"), When::Backup).unwrap();
-    l.app.add_copy(&b.id, &l.at("archives"), month).unwrap();
+    l.app
+        .add_copy(&b.id, &l.at("archives/BackupMe"), month)
+        .unwrap();
     let twice = l.app.add_copy(&b.id, &l.at("autre"), When::Backup);
     assert_eq!(twice, Err(Error::DestinationInUse));
-    assert!(l.app.add_copy(&b.id, &l.at("absent"), month).is_err());
+    assert!(l
+        .app
+        .add_copy(&b.id, &l.at("absent/BackupMe"), month)
+        .is_err());
 
     // Deux vieux mois : le plus ancien laisse sa place.
-    let months = l.at("archives/Projets clients, copies du mois");
+    let months = l.at("archives/BackupMe/Projets clients, copies du mois");
     l.run(&b);
     let names = || -> Vec<String> {
         let mut v: Vec<_> = fs::read_dir(&months)
@@ -623,7 +628,7 @@ fn copies_open_alone_and_never_replace_something_else() {
     quick("usb").unwrap();
     l.write("usb2/Projets clients/photo.jpg", b"x");
     assert_eq!(quick("usb2"), Err(Error::DestinationInUse));
-    assert!(quick("absent").is_err());
+    assert!(quick("absent/BackupMe").is_err());
     assert!(!l.at("absent").exists());
     let expect = [("autre/Projets clients", 3), ("usb/Projets clients", 3)];
     for (folder, count) in expect {

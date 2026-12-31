@@ -71,6 +71,15 @@ fn is_copy_of(b: &Backup, folder: &Path) -> bool {
     mine.is_some() && mine == config(folder.join(VAULT_FOLDER))
 }
 
+/// Le dossier existe, ou au moins celui qui le contient. Plus haut, ce serait
+/// l'emplacement vide d'un disque débranché.
+fn check_plugged(folder: &Path) -> std::io::Result<()> {
+    match folder.parent() {
+        Some(up) if !folder.exists() => fs::metadata(up).map(drop),
+        _ => fs::metadata(folder).map(drop),
+    }
+}
+
 fn is_free(folder: &Path) -> bool {
     fs::read_dir(folder).map_or(true, |mut d| d.next().is_none())
 }
@@ -100,7 +109,7 @@ fn is_month(name: &str) -> bool {
 }
 
 impl Backups {
-    /// Ajoute un endroit de copie. `parent` doit exister : son disque est branché.
+    /// Ajoute un endroit de copie, dans un sous-dossier de `parent`.
     pub fn add_copy(&self, id: &str, parent: &Path, when: When) -> Result<Copy, Error> {
         let b = self.get(id)?;
         if matches!(when, When::Month { keep } if keep == 0 || keep > MAX_MONTHS) {
@@ -110,7 +119,7 @@ impl Backups {
             detail: e.to_string(),
         };
         let parent = disks::resolve(parent);
-        fs::metadata(&parent).map_err(unwritable)?;
+        check_plugged(&parent).map_err(unwritable)?;
         let name = folder_name(&b.name)?;
         let folder = match when {
             When::Backup => parent.join(name),
@@ -232,7 +241,7 @@ impl Backups {
             let unwritable = |e: std::io::Error| Error::DestinationUnwritable {
                 detail: e.to_string(),
             };
-            fs::metadata(&parent).map_err(unwritable)?;
+            check_plugged(&parent).map_err(unwritable)?;
             fs::create_dir_all(&folder).map_err(unwritable)?;
             e.added = write_copy(&b, &folder, cancel, on_progress)?;
             if verify {
