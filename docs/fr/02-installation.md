@@ -41,6 +41,8 @@ npx.cmd tauri build --no-bundle
 2. Dans **Réglages**, cliquez sur **Installer le service**, puis acceptez la demande de Windows.
 3. En bas de la page, vérifiez que **Le service fonctionne** s'affiche.
 
+![L'encadré État du service, qui indique que le service fonctionne](../images/fr/service.webp)
+
 ## macOS
 
 ### 1. Installer les outils
@@ -77,6 +79,8 @@ Dans **Réglages**, cliquez sur **Installer le service**, puis entrez votre mot 
 macOS protège vos dossiers personnels contre tous les programmes, même un service de sauvegarde. Sans cette autorisation, le service ne peut lire ni Bureau, ni Documents, ni Téléchargements, ni Mail, ni iCloud Drive, ni la plupart des disques externes.
 
 Le plus simple est de passer par BackupMe : dans **Réglages**, sous **Accès à vos dossiers**, cliquez sur **Donner l'accès**. Les Réglages de macOS et le Finder s'ouvrent. Glissez `backupme-service` dans la liste, puis activez son interrupteur.
+
+![Sur un Mac, l'encadré Accès à vos dossiers avant l'autorisation, avec le bouton Donner l'accès](../images/fr/acces-mac.webp)
 
 Pour le faire à la main :
 

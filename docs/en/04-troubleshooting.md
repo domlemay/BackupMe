@@ -6,6 +6,8 @@ Find the message you see, then follow the steps in order.
 
 The backup drive is probably unplugged. Plug it in, then try again. On Windows, also check that its letter has not changed. If it has, give it the same one again in Windows **Disk Management**. To only get files back, use **Open another backup…** in **Restore**.
 
+![The Details screen when the vault is not found, with what to do](../images/en/probleme.webp)
+
 ## Not enough space
 
 BackupMe stops before filling the drive and deletes nothing without your approval. You have three choices:

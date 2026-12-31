@@ -41,6 +41,8 @@ npx.cmd tauri build --no-bundle
 2. In **Settings**, click **Install the service**, then accept the Windows prompt.
 3. At the bottom of the page, check that **The service is running** appears.
 
+![The Service status box, showing that the service is running](../images/en/service.webp)
+
 ## macOS
 
 ### 1. Install the tools
@@ -77,6 +79,8 @@ In **Settings**, click **Install the service**, then enter your Mac password. **
 macOS protects your personal folders from every program, even a backup service. Without this permission, the service cannot read Desktop, Documents, Downloads, Mail, iCloud Drive or most external drives.
 
 The easiest way is through BackupMe: in **Settings**, under **Access to your folders**, click **Give access**. The macOS settings and the Finder open. Drag `backupme-service` into the list, then turn on its switch.
+
+![On a Mac, the Access to your folders box before permission is given, with the Give access button](../images/en/acces-mac.webp)
 
 To do it by hand:
 

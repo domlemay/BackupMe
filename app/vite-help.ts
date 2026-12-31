@@ -20,6 +20,12 @@ function pages(lang: string) {
         // Un lien externe remplacerait l'application par le site : on montre l'adresse.
         return text === href ? `<span class="url">${text}</span>` : `${text} (<span class="url">${href}</span>)`;
       },
+      image({ href, text }) {
+        const file = new RegExp(`^\\.\\./images/${lang}/[\\w-]+\\.webp$`).exec(href)?.[0];
+        if (!file || !text) throw new Error(`Image refusée dans l'aide : ${href}`);
+        // Vite remplace ce repère par l'adresse de l'image compilée.
+        return `<img src="%${file.slice(3)}%" alt="${text.replace(/"/g, "&quot;")}">`;
+      },
       table(token) {
         const cells = (row: typeof token.header, tag: string) =>
           `<tr>${row.map((c) => `<${tag}>${this.parser.parseInline(c.tokens)}</${tag}>`).join("")}</tr>`;
@@ -48,7 +54,16 @@ export function help(): Plugin {
       if (id !== `\0${ID}`) return;
       for (const lang of ["fr", "en"])
         for (const file of readdirSync(join(DOCS, lang))) this.addWatchFile(join(DOCS, lang, file));
-      return `export default ${JSON.stringify({ fr: pages("fr"), en: pages("en") })}`;
+      const imports = new Map<string, string>();
+      const code = JSON.stringify({ fr: pages("fr"), en: pages("en") }).replace(
+        /%(images\/[\w/-]+\.webp)%/g,
+        (_, file: string) => {
+          if (!imports.has(file)) imports.set(file, `image${imports.size}`);
+          return `" + ${imports.get(file)} + "`;
+        },
+      );
+      const lines = [...imports].map(([file, name]) => `import ${name} from ${JSON.stringify(join(DOCS, file).replaceAll("\\", "/"))};`);
+      return `${lines.join("\n")}\nexport default ${code};`;
     },
   };
 }

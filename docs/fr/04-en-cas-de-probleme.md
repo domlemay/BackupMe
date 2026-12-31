@@ -6,6 +6,8 @@ Cherchez le message que vous voyez, puis suivez les étapes dans l'ordre.
 
 Le disque de sauvegarde est probablement débranché. Branchez-le, puis réessayez. Sous Windows, vérifiez aussi que sa lettre n'a pas changé. Si elle a changé, redonnez-lui la même dans la **Gestion des disques** de Windows. Pour seulement récupérer des fichiers, utilisez **Ouvrir une autre sauvegarde…** dans **Restaurer**.
 
+![L'écran Détails quand le coffre est introuvable, avec les gestes à faire](../images/fr/probleme.webp)
+
 ## Il manque de la place
 
 BackupMe s'arrête avant de remplir le disque et n'efface rien sans votre accord. Vous avez trois choix :

@@ -1,6 +1,6 @@
 # User guide
 
-This page describes the current version of BackupMe, screen by screen. It will grow with the application.
+This page describes the current version of BackupMe, screen by screen. It will grow with the application. The names and files in the pictures are examples.
 
 ## The menu on the left
 
@@ -27,9 +27,13 @@ Name the backup, then check the folders and files to protect. The arrow to the l
 
 The green box works out the space needed as you check items.
 
+![Step 1: three folders checked in Documents, with the space needed on the right](../images/en/creer-1-fichiers.webp)
+
 ### 2. Destination
 
 Choose a drive and a folder. BackupMe creates a subfolder there with the name of the backup. A warning appears if the drive also holds your files or does not have enough space.
+
+![Step 2: choosing the drive and the folder, with the free space](../images/en/creer-2-destination.webp)
 
 ### 3. Protection
 
@@ -38,6 +42,8 @@ Choose a password of at least 10 characters. A phrase you remember easily works 
 BackupMe also gives you a **recovery key**, which opens the vault if you forget the password. Print it or save it on another device, then check **I stored the key somewhere other than this computer**. It is only shown here.
 
 > **Without the password or the key, your files are lost.** BackupMe keeps no copy of either and cannot help you out.
+
+![Step 3: the password on the left and the recovery key on the right](../images/en/creer-3-protection.webp)
 
 ### 4. Schedule
 
@@ -57,13 +63,19 @@ BackupMe also gives you a **recovery key**, which opens the vault if you forget 
 
 **Reserve space on this disk** sets space aside so nothing else can fill it. BackupMe uses it when needed.
 
+![Step 4: a backup every day at 8 PM that keeps earlier versions](../images/en/creer-4-horaire.webp)
+
 ### 5. Summary
 
 Check everything, then click **Create and back up now**.
 
+![Step 5: the summary of your choices, with an Edit link on each line](../images/en/creer-5-resume.webp)
+
 ## Follow your backups
 
 **My backups** shows the latest result and the next date. The small bars on the right sum up the latest backups. To avoid waiting for the planned time, click **Back up now**. Only changes are copied.
+
+![The My backups screen: the result, the next date and the bars of each backup](../images/en/accueil.webp)
 
 | Result | Meaning |
 | --- | --- |
@@ -77,6 +89,8 @@ Planned backups run even when the window is closed and nobody is signed in. A pl
 ### The Details screen
 
 Click **Details** to see the history, the schedule and the free space.
+
+![The Details screen: latest backups on the left, schedule and free space on the right](../images/en/details.webp)
 
 - **Change schedule** changes the frequency, the versions kept and what happens if space runs out. A backup created with an older version of BackupMe keeps every version until you change this choice.
 - **Change files** changes the chosen files. Versions already saved do not change.
@@ -101,9 +115,13 @@ BackupMe warns you when a backup fails, when nothing has succeeded for several d
 
 In the window, click **See the problem** to read the cause and what to do.
 
+![A backup that failed because the drive is unplugged, with what to do](../images/en/probleme.webp)
+
 ## Adjust BackupMe
 
 The **Settings** screen applies to all your backups.
+
+![The whole Settings screen, from startup to folder access](../images/en/reglages.webp)
 
 | Setting | Effect |
 | --- | --- |
@@ -128,6 +146,8 @@ On Windows, a program can lock the files it uses. Check **Back up files that are
 4. Choose where to put them.
 5. Click **Restore**, or **Restore everything** for the whole version, then enter the password or the recovery key.
 
+![The Restore screen: versions on the left, checked files on the right and where to put them](../images/en/restaurer.webp)
+
 | Choice | What happens |
 | --- | --- |
 | Next to the original | Nothing is replaced. If the original still exists, the copy is marked "restored" with the date |
@@ -145,6 +165,8 @@ If the computer is lost or broken, install BackupMe on another one, then plug in
 The service runs the backups, with the rights of the person who created them. Without it you can still back up by hand, but nothing happens on its own.
 
 If it is missing or too old, **My backups** and **Settings** show a button to install or update it. An administrator must approve.
+
+![The warning shown when the service is missing, with the Install the service button](../images/en/installer-service.webp)
 
 The **Service status** box, in **Settings**, gives the answer.
 
@@ -183,6 +205,8 @@ BackupMe uses a small sample folder of about 7 MB, which it creates and then del
 | Compare the files | Each restored file is identical to the original |
 
 A ✓ means the step passed, a ✕ means it failed. Times are in milliseconds: 1,000 ms is one second.
+
+![A successful test, with all seven checks passed](../images/en/essai.webp)
 
 ## Check access to your folders
 
