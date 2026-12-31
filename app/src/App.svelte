@@ -77,7 +77,8 @@
       <button type="button" class="danger" onclick={() => void api.quit()}>
         {t.home.closeConfirm}
       </button>
-      <button type="button" class="primary" onclick={() => (closing = false)}>
+      <!-- svelte-ignore a11y_autofocus -->
+      <button type="button" class="primary" autofocus onclick={() => (closing = false)}>
         {t.home.closeStay}
       </button>
     </div>

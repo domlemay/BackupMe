@@ -103,7 +103,7 @@
 
   function diskName(d: Disk): string {
     const label = d.name.startsWith("/dev/") ? "" : d.name;
-    if (d.mount === "/") return label || "/";
+    if (d.mount === "/") return label || w.systemDisk;
     const short = /^[A-Za-z]:/.test(d.mount) ? d.mount.slice(0, 2) : baseName(d.mount);
     return label && label !== short ? `${label} (${short})` : short;
   }
@@ -336,7 +336,7 @@
       <div class="half">
         <h2>{w.password}</h2>
         <label class="field">
-          {w.password}
+          {w.passwordField}
           <input type="password" bind:value={password} autocomplete="new-password" />
           <span class="help">{w.passwordHelp}</span>
         </label>

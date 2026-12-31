@@ -85,6 +85,7 @@ const fr = {
     destinationIntro:
       "Choisissez de préférence un disque externe. Les NAS, les clouds et les serveurs arrivent dans une prochaine étape.",
     disk: "Disque",
+    systemDisk: "Disque de l’ordinateur",
     folder: "Dossier",
     freeOf: (free: string, total: string) => `${free} libres sur ${total}`,
     required: (size: string) => `${size} requis au plus`,
@@ -103,6 +104,7 @@ const fr = {
     confirm: "Confirmer le mot de passe",
     mismatch: "Les deux mots de passe sont différents.",
     key: "Clé de récupération",
+    passwordField: "Mot de passe",
     keyHelp: "Elle ouvre le coffre si vous oubliez le mot de passe.",
     print: "Imprimer",
     saveKey: "Enregistrer",
@@ -324,6 +326,7 @@ const en: typeof fr = {
     destinationIntro:
       "An external disk is best. NAS, cloud and server destinations come in a later step.",
     disk: "Disk",
+    systemDisk: "Computer disk",
     folder: "Folder",
     freeOf: (free, total) => `${free} free of ${total}`,
     required: (size) => `${size} needed at most`,
@@ -342,6 +345,7 @@ const en: typeof fr = {
     confirm: "Confirm the password",
     mismatch: "The two passwords are different.",
     key: "Recovery key",
+    passwordField: "Password",
     keyHelp: "It opens the vault if you forget the password.",
     print: "Print",
     saveKey: "Save",

@@ -134,9 +134,7 @@
       picked = new Set();
       if (trail.length || items) enter(trail);
     } catch (e) {
-      const f = failure(e);
-      if (password && f.code === "wrong_password") throw e;
-      error = errorText(f);
+      error = errorText(failure(e));
     }
   }
 
@@ -144,7 +142,11 @@
     if (!asking) return;
     const a = asking;
     if (a.kind === "restore") {
-      await restore(a.items, a.place, password);
+      // Vérifié avant de fermer la boîte, pour laisser corriger le mot de passe.
+      if (source?.kind === "known") await api.openVault(password, source.id, null);
+      asking = null;
+      void restore(a.items, a.place, password);
+      return;
     } else if (a.kind === "unlock") {
       await api.openVault(password, a.id, null);
       show({ kind: "known", id: a.id });
@@ -306,7 +308,7 @@
 
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 {#if result}
-  <div class="panel" role="status">
+  <div class="panel" role="status" {@attach (node) => node.scrollIntoView({ block: "nearest" })}>
     <strong class={result.problems.count ? "warn" : "good"}>
       {result.problems.count ? r.doneProblems(result.problems.count) : r.done}
     </strong>
@@ -368,7 +370,7 @@
   </Dialog>
 {/if}
 
-{#if asking && !(asking.kind === "restore" && running)}
+{#if asking}
   <AskPassword
     title={askTitle}
     help={asking.kind === "open" ? asking.folder : asking.kind === "unlock" ? t.ask.keyMissing : ""}
