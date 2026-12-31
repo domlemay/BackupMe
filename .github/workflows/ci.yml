@@ -76,7 +76,7 @@ jobs:
 
           # Une personne sans droits d'administrateur et sans session ouverte.
           $mot = "Essai-$([guid]::NewGuid())"
-          net user essai2 $mot /add | Out-Null
+          net user essai2 $mot /add /y | Out-Null
           mkdir C:\essai2 | Out-Null
           Copy-Item $essai, $env:BACKUPME_RESTIC C:\essai2
           mkdir C:\essai2\dossier | Out-Null
