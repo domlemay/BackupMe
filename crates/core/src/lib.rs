@@ -8,6 +8,7 @@ pub mod disks;
 pub mod endpoint;
 pub mod explorer;
 pub mod journal;
+pub mod mirror;
 pub mod power;
 pub mod protocol;
 pub mod restic;
