@@ -8,6 +8,7 @@ use crate::{
     disks,
     journal::{self, Action, Entry, Journal, State},
     lock::Lock,
+    plain::{self, Plain},
     power,
     restic::{Error as ResticError, Problems, Progress, Restic, Snapshot},
     selection::{temporary_folders, valid_name_pattern, Selection},
@@ -141,8 +142,22 @@ impl From<server::Error> for Error {
 
 impl From<io::Error> for Error {
     fn from(e: io::Error) -> Self {
+        if plain::is_name_error(&e) {
+            return Error::InvalidName;
+        }
         disk_error(e).into()
     }
+}
+
+/// Forme de la sauvegarde sur sa destination.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Format {
+    /// Coffre chiffré.
+    #[default]
+    Vault,
+    /// Les mêmes fichiers et dossiers, sans chiffrement.
+    Plain,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,6 +165,8 @@ pub struct Backup {
     pub id: String,
     pub name: String,
     pub selection: Selection,
+    #[serde(default)]
+    pub format: Format,
     /// Dossier choisi, qui contient le coffre et son mode d'emploi.
     pub folder: PathBuf,
     /// Serveur où se trouve ce dossier, sinon un disque.
@@ -197,7 +214,7 @@ impl Backup {
                 reserved: 0,
             });
         }
-        if !is_vault_folder(&self.vault_path()) {
+        if !self.is_there() {
             return None;
         }
         Some(Space {
@@ -207,6 +224,15 @@ impl Backup {
         })
     }
 
+    /// Le disque de cette sauvegarde est branché.
+    fn is_there(&self) -> bool {
+        match self.format {
+            Format::Vault => is_vault_folder(&self.vault_path()),
+            Format::Plain => self.folder.join(plain::MARK).is_file(),
+        }
+    }
+
+    /// Dépôt restic d'un coffre chiffré.
     pub fn vault_path(&self) -> PathBuf {
         match self.server {
             None => self.folder.join(VAULT_FOLDER),
@@ -259,6 +285,8 @@ pub enum Outcome {
 pub struct NewBackup {
     pub name: String,
     pub selection: Selection,
+    #[serde(default)]
+    pub format: Format,
     /// Dossier où ranger la sauvegarde. Un sous-dossier à son nom y est créé.
     pub destination: PathBuf,
     /// Serveur qui a ce dossier, déjà joint avec la clé de l'ordinateur.
@@ -511,11 +539,23 @@ impl Backups {
 
     /// Coffre d'une sauvegarde de la liste.
     fn vault_of(&self, b: &Backup, secret: String) -> Result<Vault, Error> {
+        if b.format == Format::Plain {
+            return Ok(self.plain_vault(self.place(b)?, true));
+        }
         let remote = match &b.server {
             None => None,
             Some(s) => Some((s.clone(), self.server_login(&b.id)?)),
         };
         Ok(self.vault(b.vault_path(), secret, remote, true))
+    }
+
+    fn plain_vault(&self, spot: Spot, local: bool) -> Vault {
+        let vault = self.vault(spot.path(), String::new(), None, local);
+        Vault::of_plain(self.plain(spot), vault)
+    }
+
+    pub(crate) fn plain(&self, spot: Spot) -> Plain {
+        Plain::new(spot, self.dir.join("travail"))
     }
 
     fn vault(
@@ -616,7 +656,8 @@ impl Backups {
         if !new.options.schedule.is_valid() {
             return Err(Error::InvalidSchedule);
         }
-        if password.chars().count() < MIN_PASSWORD || password.contains('\0') {
+        let chest = new.format == Format::Vault;
+        if chest && (password.chars().count() < MIN_PASSWORD || password.contains('\0')) {
             return Err(Error::PasswordTooShort);
         }
         if self.list()?.iter().any(|b| same_name(&b.name, &name)) {
@@ -630,6 +671,7 @@ impl Backups {
             id: random_hex(16)?,
             name,
             selection: new.selection,
+            format: new.format,
             folder: place.folder,
             server: new.server,
             room: place
@@ -760,6 +802,15 @@ impl Backups {
         password: &str,
         recovery_key: &str,
     ) -> Result<(), Error> {
+        if b.format == Format::Plain {
+            plain::init(spot, self.home.as_deref())?;
+            spot.join("LISEZ-MOI.txt").write(PLAIN_README.as_bytes())?;
+            // Rien à déchiffrer, mais un serveur pourra la demander.
+            if self.secrets.get(&b.id).is_none() {
+                let _ = self.secrets.set(&b.id, &new_computer_key()?);
+            }
+            return Ok(());
+        }
         let vault = self.vault_of(b, password.to_owned())?;
         vault.init()?;
         vault.add_key(recovery_key, "recuperation")?;
@@ -829,7 +880,10 @@ impl Backups {
     /// Coffre ouvert par cet ordinateur, pour parcourir les versions.
     pub fn known_vault(&self, id: &str) -> Result<Vault, Error> {
         let b = self.get(id)?;
-        let secret = self.secrets.get(id).ok_or(Error::KeyMissing)?;
+        let secret = match b.format {
+            Format::Plain => String::new(),
+            Format::Vault => self.secrets.get(id).ok_or(Error::KeyMissing)?,
+        };
         self.vault_of(&b, secret)
     }
 
@@ -847,16 +901,23 @@ impl Backups {
         }
     }
 
-    /// Clé de cet ordinateur, à confier au service.
-    pub fn computer_key(&self, id: &str) -> Option<String> {
-        self.secrets.get(id)
+    /// Clé de cet ordinateur, à confier au service. Des copies lisibles sur un
+    /// disque n'en ont pas besoin, mais le service en demande toujours une.
+    pub fn computer_key(&self, b: &Backup) -> Option<String> {
+        let free = b.format == Format::Plain && b.server.is_none();
+        self.secrets
+            .get(&b.id)
+            .or_else(|| free.then(|| "aucune".to_owned()))
     }
 
     /// Coffre ouvert avec le mot de passe ou la clé de récupération.
     pub fn unlock(&self, id: &str, typed: &str) -> Result<Vault, Error> {
         let b = self.get(id)?;
-        if b.server.is_none() && !is_vault_folder(&b.vault_path()) {
+        if b.server.is_none() && !b.is_there() {
             return Err(Error::VaultMissing);
+        }
+        if b.format == Format::Plain {
+            return self.vault_of(&b, String::new());
         }
         if typed.is_empty() || typed.contains('\0') {
             return Err(Error::WrongPassword);
@@ -883,10 +944,8 @@ impl Backups {
                 Spot::Server(link, path)
             }
         };
-        let path = if is_vault(&at)? {
-            at.join(VAULT_FOLDER).path()
-        } else if holds_vault(&at)? {
-            at.path()
+        let chosen = if is_vault(&at)? || holds_vault(&at)? {
+            at
         } else {
             // Un dossier au-dessus : souvent celui qui réunit les sauvegardes.
             let mut inside = Vec::new();
@@ -898,13 +957,20 @@ impl Backups {
             inside.sort();
             match &inside[..] {
                 [] => return Err(Error::VaultMissing),
-                [one] => at.join(one).join(VAULT_FOLDER).path(),
+                [one] => at.join(one),
                 _ => return Err(Error::SeveralVaults { names: inside }),
             }
         };
+        if chosen.join(plain::MARK).exists()? {
+            return Ok(self.plain_vault(chosen, false));
+        }
         if typed.is_empty() || typed.contains('\0') {
             return Err(Error::WrongPassword);
         }
+        let path = match holds_vault(&chosen)? {
+            true => chosen.path(),
+            false => chosen.join(VAULT_FOLDER).path(),
+        };
         Ok(self
             .vault(path, String::new(), remote, false)
             .unlock(typed)?)
@@ -1036,7 +1102,7 @@ impl Backups {
             return Err(Error::VaultMissing);
         }
         let mut vault = match launch.password {
-            Some(p) => {
+            Some(p) if b.format == Format::Vault => {
                 let v = self.unlock(&b.id, p)?;
                 if b.server.is_some() {
                     self.renew_key(&b.id, &v)?;
@@ -1045,7 +1111,7 @@ impl Backups {
                 }
                 v
             }
-            None => self.known_vault(&b.id)?,
+            _ => self.known_vault(&b.id)?,
         };
         vault.tune(prefs.speed, prefs.limit, launch.open_files);
         let selection = self.effective(&b.selection, b.server.is_none().then_some(&b.folder));
@@ -1065,6 +1131,10 @@ impl Backups {
         }
         // La place réservée sert justement à cette sauvegarde.
         drop_reserve(b);
+        if let Some(p) = vault.plain().cloned() {
+            let report = self.run_plain(b, &spot, &vault, p, &selection, cancel, on_progress)?;
+            return Ok((report, vault, spot));
+        }
         let required = needed(b, &spot, &selection, cancel)?;
         self.ensure_room(b, &spot, &vault, required, cancel)?;
         let mut attempt = || {
@@ -1084,6 +1154,47 @@ impl Backups {
         };
         report.problems.merge(missing);
         Ok((report, vault, spot))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_plain(
+        &self,
+        b: &Backup,
+        spot: &Spot,
+        vault: &Vault,
+        mut plain: Plain,
+        selection: &Selection,
+        cancel: &AtomicBool,
+        on_progress: &mut dyn FnMut(Progress),
+    ) -> Result<crate::restic::BackupReport, Error> {
+        if let (Spot::Disk(p), Some(home)) = (spot, &self.home) {
+            let clouds = disks::clouds(home, &disks::list());
+            plain.cloud = clouds.iter().any(|c| p.starts_with(&c.path));
+        }
+        let mut attempt = |least: u64| {
+            let job = plain.prepare(selection, cancel)?;
+            self.ensure_room(b, spot, vault, job.required.max(least), cancel)?;
+            // Le ménage a pu effacer des versions.
+            let job = plain.refresh(job)?;
+            let work = |flag: &AtomicBool| plain.backup(job, flag, on_progress);
+            match spot {
+                Spot::Disk(p) => watching(p, cancel, work),
+                Spot::Server(..) => work(cancel),
+            }
+        };
+        let done = match attempt(0) {
+            Err(Error::DiskFull) if b.options.when_full == WhenFull::MakeRoom => {
+                attempt(spot.room().map_or(0, |r| margin(r.total)))?
+            }
+            other => other?,
+        };
+        Ok(crate::restic::BackupReport {
+            snapshot_id: done.id,
+            files: done.files,
+            bytes: done.bytes,
+            added: done.added,
+            problems: done.problems,
+        })
     }
 
     /// Vérifie la place, et efface de vieilles versions si l'utilisateur l'a permis.
@@ -1144,7 +1255,7 @@ impl Backups {
         &self,
         b: &Backup,
         vault: &Vault,
-        keep: &[&str],
+        keep: Keep,
         cancel: &AtomicBool,
     ) -> Result<(), Error> {
         let before = vault.versions()?;
@@ -1174,24 +1285,10 @@ impl Backups {
         run: &Run,
         cancel: &AtomicBool,
     ) -> Result<(), Error> {
-        let keep: &[&str] = match b.options.keep {
-            Keep::All => &[],
-            Keep::History => &[
-                "--keep-within",
-                "1d",
-                "--keep-daily",
-                "7",
-                "--keep-weekly",
-                "4",
-                "--keep-monthly",
-                "12",
-            ],
-            // Une version incomplète ne remplace jamais la précédente.
-            Keep::Last if run.outcome == Outcome::Success => &["--keep-last", "1"],
-            Keep::Last => &[],
-        };
-        if !keep.is_empty() {
-            self.clean(b, vault, keep, cancel)?;
+        // Une version incomplète ne remplace jamais la précédente.
+        let unsure = b.options.keep == Keep::Last && run.outcome != Outcome::Success;
+        if b.options.keep != Keep::All && !unsure {
+            self.clean(b, vault, b.options.keep, cancel)?;
         }
         let now = jiff::Timestamp::now();
         let recent = b
@@ -1281,7 +1378,7 @@ fn fill_reserve(b: &Backup) {
         return;
     };
     let size = b.options.reserve.min(free.saturating_sub(floor(&b.folder)));
-    if size == 0 || !is_vault_folder(&b.vault_path()) {
+    if size == 0 || !b.is_there() {
         return;
     }
     let path = b.reserve_path();
@@ -1387,9 +1484,9 @@ fn holds_vault(at: &Spot) -> Result<bool, Error> {
     Ok(at.join("config").exists()? && at.join("keys").exists()?)
 }
 
-/// Le dossier d'une sauvegarde contient bien un coffre.
+/// Le dossier d'une sauvegarde contient bien un coffre, ou des copies lisibles.
 pub(crate) fn is_vault(folder: &Spot) -> Result<bool, Error> {
-    holds_vault(&folder.join(VAULT_FOLDER))
+    Ok(folder.join(plain::MARK).exists()? || holds_vault(&folder.join(VAULT_FOLDER))?)
 }
 
 fn is_vault_folder(path: &Path) -> bool {
@@ -1461,6 +1558,27 @@ password or the recovery key.
 Without BackupMe, the free program restic also opens \"coffre\":
     restic -r coffre restore latest --target restored
 Type the recovery key in capital letters, with its dashes.
+";
+
+pub(crate) const PLAIN_README: &str = "\
+BackupMe
+========
+
+FR
+« Fichiers » montre votre dernière sauvegarde. Ouvrez et copiez ce que vous
+voulez, sans BackupMe.
+« Anciennes versions » garde, par date, les fichiers changés ou effacés depuis.
+Ne modifiez rien ici : votre changement serait perdu à la sauvegarde suivante.
+Le dossier « backupme » permet à BackupMe de retrouver chaque version.
+Rien n'est chiffré : quiconque a ce dossier peut lire vos fichiers.
+
+EN
+\"Fichiers\" shows your latest backup. Open and copy what you want, without
+BackupMe.
+\"Anciennes versions\" keeps, by date, the files changed or deleted since.
+Do not change anything here: your change would be lost at the next backup.
+The \"backupme\" folder lets BackupMe find each version.
+Nothing is encrypted: anyone who has this folder can read your files.
 ";
 
 #[cfg(test)]

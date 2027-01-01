@@ -42,6 +42,13 @@
     return mount !== undefined && mount === mountOf(row.folder, disks);
   });
 
+  /** Copies lisibles envoyées hors de la maison. */
+  const exposed = $derived.by(() => {
+    if (row.format !== "plain") return "";
+    if (remote) return account?.server.host ?? "";
+    return clouds.find((x) => folder.startsWith(x.path))?.name ?? "";
+  });
+
   async function open(kind: "add" | "quick"): Promise<void> {
     error = done = "";
     remote = false;
@@ -98,7 +105,7 @@
 
 <section class="stack">
   <h2>{c.title}</h2>
-  <p>{c.intro}</p>
+  <p>{row.format === "plain" ? c.introPlain : c.intro}</p>
   {#if row.copies.length}
     <ul class="card">
       {#each row.copies as x (x.id)}
@@ -137,6 +144,7 @@
       <h2>{form === "add" ? c.addTitle : c.quickTitle}</h2>
       <PlacePicker bind:folder bind:remote bind:account servers={form === "add"} {disks} {clouds} />
       {#if sameDisk}<p class="notice"><Icon name="warn" />{c.sameDisk}</p>{/if}
+      {#if exposed}<p class="notice"><Icon name="warn" />{t.wizard.plainWarningOnline(exposed)}</p>{/if}
       {#if form === "add"}
         <fieldset>
           <Choice name="when" title={c.each} help={c.eachHelp} checked={!monthly} onpick={() => (monthly = false)} />

@@ -16,6 +16,8 @@ export interface Size {
 export interface Problems {
   count: number;
   first: string[];
+  /** Certains noms sont refusés par la destination. */
+  names?: boolean;
 }
 export interface Run {
   started: string;
@@ -119,10 +121,13 @@ export interface Overview {
   os: string;
 }
 export type ServiceAction = "install" | "uninstall" | "allow_open_files" | "deny_open_files";
+/** Coffre chiffré, ou les mêmes fichiers sans chiffrement. */
+export type Format = "vault" | "plain";
 export interface Backup {
   id: string;
   name: string;
   selection: Selection;
+  format: Format;
   folder: string;
   server: Server | null;
   runs: Run[];
@@ -147,6 +152,7 @@ export interface Account {
 export interface NewBackup {
   name: string;
   selection: Selection;
+  format: Format;
   destination: string;
   server: Server | null;
   options: Options;

@@ -48,13 +48,16 @@
   let onServer = $state(false);
   let account = $state.raw<Account | null>(null);
   $effect(() => {
-    if (account) asking = { kind: "open", folder: account.folder, account };
+    if (account) void tryOpen(account.folder, account);
   });
   let confirming = $state.raw<string[] | null>(null);
 
   const running = $derived(job.id === "restore");
   // Sur un autre ordinateur, l'emplacement d'origine n'existe pas.
   const local = $derived(source?.kind === "known");
+
+  /** Copies lisibles : aucun mot de passe n'existe. */
+  const plain = $derived(source?.kind === "known" && backups.find((b) => b.id === choice)?.format === "plain");
 
   const places = $derived<Place["kind"][]>(local ? ["beside", "folder", "replace"] : ["folder"]);
 
@@ -113,9 +116,35 @@
       return;
     }
     const folder = await api.pickFolder();
-    if (folder) asking = { kind: "open", folder, account: null };
+    if (folder) await tryOpen(folder, null);
     // Sans dossier choisi, la liste revient à ce qui est affiché.
     else choice = source?.kind === "known" ? source.id : otherFolder ? OTHER : "";
+  }
+
+  /** Des copies lisibles s'ouvrent sans rien demander. Un coffre, non. */
+  async function tryOpen(folder: string, a: Account | null): Promise<void> {
+    error = "";
+    try {
+      await opened("", folder, a);
+    } catch (e) {
+      const f = failure(e);
+      if (f.code === "wrong_password") {
+        asking = { kind: "open", folder, account: a };
+        return;
+      }
+      error = errorText(f);
+      account = null;
+      if (!onServer) choice = source?.kind === "known" ? source.id : otherFolder ? OTHER : "";
+    }
+  }
+
+  async function opened(password: string, folder: string, a: Account | null): Promise<void> {
+    await api.openVault(password, null, folder, a);
+    otherFolder = placeName({ folder, server: a?.server ?? null });
+    onServer = false;
+    account = null;
+    choice = OTHER;
+    show({ kind: "opened" });
   }
 
   function flip(path: string): void {
@@ -133,7 +162,7 @@
       place = { kind: "folder", folder };
     } else place = { kind: where };
     if (where === "replace" && !confirmed) confirming = list;
-    else if (source?.kind === "known") asking = { kind: "restore", items: list, place };
+    else if (source?.kind === "known" && !plain) asking = { kind: "restore", items: list, place };
     else await restore(list, place, "");
   }
 
@@ -164,12 +193,7 @@
       await api.openVault(password, a.id, null);
       show({ kind: "known", id: a.id });
     } else {
-      await api.openVault(password, null, a.folder, a.account);
-      otherFolder = placeName({ folder: a.folder, server: a.account?.server ?? null });
-      onServer = false;
-      account = null;
-      choice = OTHER;
-      show({ kind: "opened" });
+      await opened(password, a.folder, a.account);
     }
     asking = null;
   }
@@ -359,7 +383,7 @@
         {t.home.stop}
       </button>
     {:else}
-      <span>{local ? r.passwordAsked : ""}</span>
+      <span>{local && !plain ? r.passwordAsked : ""}</span>
       <div class="actions">
         <button
           type="button"

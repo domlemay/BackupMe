@@ -9,6 +9,7 @@
     type Destination,
     type Disk,
     type FileEntry,
+    type Format,
     type NewBackup,
     type Options,
     type Selection,
@@ -63,6 +64,8 @@
   let account = $state.raw<Account | null>(null);
   let place = $state.raw<Destination | null>(null);
 
+  let format = $state<Format>("vault");
+  const FORMATS: Format[] = ["vault", "plain"];
   let password = $state("");
   let confirm = $state("");
   let key = $state("");
@@ -86,14 +89,14 @@
       .map((l) => l.trim())
       .filter(Boolean),
   });
-  const draft = $derived<NewBackup>({ name: name.trim(), selection, destination: account?.folder ?? folder, server: account?.server ?? null, options });
+  const draft = $derived<NewBackup>({ name: name.trim(), selection, format, destination: account?.folder ?? folder, server: account?.server ?? null, options });
   const tooSmall = $derived(!!total && place?.free != null && total.bytes > place.free);
   const mismatch = $derived(confirm !== "" && confirm !== password);
   const ready = $derived(
     [
       chosen.length > 0 && (edit !== null || name.trim() !== ""),
       (remote ? account !== null : folder !== "") && place !== null && !place.in_use && !tooSmall,
-      [...password].length >= MIN_PASSWORD && confirm === password && keyStored,
+      format === "plain" || ([...password].length >= MIN_PASSWORD && confirm === password && keyStored),
       true,
       true,
     ][step] && !busy,
@@ -165,6 +168,10 @@
     return () => clearTimeout(timer);
   });
 
+  /** Cloud ou serveur qui recevra les fichiers. */
+  const online = $derived(account?.server.host ?? clouds.find((c) => folder.startsWith(c.path))?.name);
+  const plainWarning = $derived(online ? w.plainWarningOnline(online) : w.plainWarning);
+
   const currentDisk = $derived(
     disks
       .filter((d) => folder.startsWith(d.mount))
@@ -187,7 +194,7 @@
     } else {
       busy = true;
       try {
-        const made = await api.create(draft, password, key, account?.password ?? "");
+        const made = await api.create(draft, format === "plain" ? "" : password, key, account?.password ?? "");
         password = confirm = "";
         account = null;
         oncreated(made.id);
@@ -334,6 +341,24 @@
       <h1>{w.protectionTitle}</h1>
       <p>{w.protectionIntro}</p>
     </header>
+    <div class="formats" role="radiogroup" aria-label={w.protectionTitle}>
+      {#each FORMATS as f (f)}
+        {const x = $derived(w.formats[f])}
+        <label class={["card", "format", { on: format === f }]}>
+          <input type="radio" name="format" value={f} bind:group={format} />
+          <span class="grow">
+            <strong>{x.title}</strong>
+            <span>{x.help}</span>
+            {#each x.good as line (line)}<span class="good point"><Icon name="check" size={16} />{line}</span>{/each}
+            {#each x.bad as line (line)}<span class="point"><Icon name="x" size={16} />{line}</span>{/each}
+          </span>
+        </label>
+      {/each}
+    </div>
+    {#if format === "plain"}
+      <p class="notice" role="alert"><Icon name="warn" />{plainWarning}</p>
+      <p>{w.plainOpenFiles}</p>
+    {:else}
     <section class="panel columns">
       <div class="half">
         <h2>{w.password}</h2>
@@ -375,6 +400,7 @@
         </label>
       </div>
     </section>
+    {/if}
   {:else if step === 3}
     <header>
       <h1>{t.schedule.title}</h1>
@@ -387,7 +413,7 @@
       <p>{w.summaryIntro}</p>
     </header>
     <section class="card summary">
-      {#each [{ label: w.summary.files, value: `${name.trim()}, ${total ? bytes(total.bytes) : w.computing}`, detail: `${w.chosen(chosen.length)} : ${chosen.map(baseName).slice(0, 6).join(", ")}${chosen.length > 6 ? "…" : ""}`, to: 0 }, { label: w.summary.destination, value: account?.server.host ?? clouds.find((c) => folder.startsWith(c.path))?.name ?? (disks.find((d) => d.mount === currentDisk) ? diskName(disks.find((d) => d.mount === currentDisk)!) : folder), detail: place?.folder ?? folder, to: 1 }, { label: w.summary.protection, value: w.protectionValue, detail: w.protectionDetail, to: 2 }, { label: w.summary.schedule, value: scheduleText(options.schedule), detail: options.schedule.every === "manual" ? "" : t.schedule.catchUp, to: 3 }, { label: w.summary.keep, value: t.schedule.keepShort[options.keep], detail: `${t.schedule.fullTitle} : ${t.schedule.full[options.when_full]}`, to: 3 }] as line (line.label)}
+      {#each [{ label: w.summary.files, value: `${name.trim()}, ${total ? bytes(total.bytes) : w.computing}`, detail: `${w.chosen(chosen.length)} : ${chosen.map(baseName).slice(0, 6).join(", ")}${chosen.length > 6 ? "…" : ""}`, to: 0 }, { label: w.summary.destination, value: account?.server.host ?? clouds.find((c) => folder.startsWith(c.path))?.name ?? (disks.find((d) => d.mount === currentDisk) ? diskName(disks.find((d) => d.mount === currentDisk)!) : folder), detail: place?.folder ?? folder, to: 1 }, { label: w.summary.protection, value: w.formats[format].title, detail: format === "plain" ? w.plainDetail : w.protectionDetail, to: 2 }, { label: w.summary.schedule, value: scheduleText(options.schedule), detail: options.schedule.every === "manual" ? "" : t.schedule.catchUp, to: 3 }, { label: w.summary.keep, value: t.schedule.keepShort[options.keep], detail: `${t.schedule.fullTitle} : ${t.schedule.full[options.when_full]}`, to: 3 }] as line (line.label)}
         <div class="line">
           <span class="what">{line.label}</span>
           <div class="grow"><strong>{line.value}</strong><span>{line.detail}</span></div>
@@ -401,6 +427,7 @@
         </div>
       {/each}
     </section>
+    {#if format === "plain"}<p class="notice"><Icon name="warn" />{plainWarning}</p>{/if}
     {#if place?.same_disk}
       <p class="notice"><Icon name="warn" />{w.sameDisk}</p>
     {:else if place?.free != null}

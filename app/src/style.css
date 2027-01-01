@@ -307,6 +307,12 @@ button.fold { cursor: pointer; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pills button { min-height: 44px; padding: 0 16px; border: 1px solid #b4c2be; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .pills button[aria-pressed="true"] { border-color: var(--teal); background: var(--teal); color: #fff; }
+.formats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.format { display: flex; align-items: flex-start; gap: 12px; padding: 18px; cursor: pointer; }
+.format.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.format .grow { display: flex; flex-direction: column; gap: 8px; line-height: 1.4; }
+.format strong { font-size: 1.1em; }
+.format .point { display: flex; align-items: center; gap: 8px; }
 fieldset .check + .check, fieldset .field { margin-top: 14px; }
 .wrap { flex-wrap: wrap; }
 .notice .grow { display: grid; }

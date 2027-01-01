@@ -1,8 +1,11 @@
 //! Un coffre chiffré ouvert : parcourir ses versions et restaurer.
 
 use crate::{
+    backups,
+    plain::Plain,
     restic::{Error, Problems, Progress, Repository, Restic, Snapshot, Speed},
     selection::Plan,
+    settings::Keep,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -52,6 +55,8 @@ pub struct Vault {
     pub path: PathBuf,
     secret: String,
     work: PathBuf,
+    /// Copies lisibles, plutôt qu'un dépôt restic.
+    plain: Option<Plain>,
     /// Vrai si les fichiers viennent de cet ordinateur.
     pub local: bool,
 }
@@ -104,12 +109,26 @@ impl Vault {
             path,
             secret,
             work,
+            plain: None,
             local,
         }
     }
 
+    pub(crate) fn of_plain(plain: Plain, mut vault: Self) -> Self {
+        vault.plain = Some(plain);
+        vault
+    }
+
+    /// Copies lisibles : rien n'est chiffré, et aucun mot de passe n'existe.
+    pub fn plain(&self) -> Option<&Plain> {
+        self.plain.as_ref()
+    }
+
     /// Ouvre le coffre avec le mot de passe ou la clé de récupération.
     pub fn unlock(mut self, typed: &str) -> Result<Self, Error> {
+        if self.plain.is_some() {
+            return Ok(self);
+        }
         self.secret = typed.to_owned();
         let first = self.with(|r| r.open());
         if let (Err(Error::WrongPassword), Some(key)) = (&first, normalize_recovery_key(typed)) {
@@ -125,6 +144,9 @@ impl Vault {
         self.restic.speed = speed;
         self.restic.limit = limit;
         self.restic.open_files = open_files;
+        if let Some(p) = &mut self.plain {
+            (p.speed, p.limit) = (speed, limit);
+        }
     }
 
     fn with<T>(&self, f: impl FnOnce(&Repository) -> T) -> T {
@@ -152,21 +174,39 @@ impl Vault {
         })
     }
 
-    pub(crate) fn check_part(&self, part: u32, of: u32, cancel: &AtomicBool) -> Result<(), Error> {
+    pub fn check_part(&self, part: u32, of: u32, cancel: &AtomicBool) -> Result<(), Error> {
+        if let Some(p) = &self.plain {
+            return p.check_part(part, of, cancel).map_err(Error::from);
+        }
         self.with(|r| r.check_part(part, of, cancel))
     }
 
-    pub(crate) fn forget(
-        &self,
-        host: &str,
-        keep: &[&str],
-        cancel: &AtomicBool,
-    ) -> Result<(), Error> {
+    pub(crate) fn forget(&self, host: &str, keep: Keep, cancel: &AtomicBool) -> Result<(), Error> {
+        if let Some(p) = &self.plain {
+            return p.clean(keep, cancel).map_err(Error::from);
+        }
+        let keep: &[&str] = match keep {
+            Keep::All => return Ok(()),
+            Keep::History => &[
+                "--keep-within",
+                "1d",
+                "--keep-daily",
+                "7",
+                "--keep-weekly",
+                "4",
+                "--keep-monthly",
+                "12",
+            ],
+            Keep::Last => &["--keep-last", "1"],
+        };
         self.with(|r| r.forget(host, keep, cancel))
     }
 
     /// Efface une version pour de bon, et la place qu'elle seule occupait.
     pub fn forget_one(&self, id: &str, cancel: &AtomicBool) -> Result<(), Error> {
+        if let Some(p) = &self.plain {
+            return p.remove(&[id.to_owned()], cancel).map_err(Error::from);
+        }
         self.with(|r| r.forget_one(id, cancel))
     }
 
@@ -183,12 +223,20 @@ impl Vault {
 
     /// Relit toutes les données du coffre.
     pub fn check(&self) -> Result<(), Error> {
+        if let Some(p) = &self.plain {
+            return p
+                .check(&AtomicBool::new(false), &mut |_, _| {})
+                .map_err(Error::from);
+        }
         self.with(|r| r.check())
     }
 
     /// Versions, de la plus récente à la plus ancienne.
     pub fn versions(&self) -> Result<Vec<Snapshot>, Error> {
-        let mut v = self.with(|r| r.snapshots())?;
+        let mut v = match &self.plain {
+            Some(p) => p.versions()?,
+            None => self.with(|r| r.snapshots())?,
+        };
         v.sort_by_key(|s| std::cmp::Reverse(s.time.parse::<jiff::Timestamp>().ok()));
         Ok(v)
     }
@@ -196,7 +244,9 @@ impl Vault {
     /// Contenu d'un dossier, ou les éléments sauvegardés si `folder` est vide.
     pub fn browse(&self, version: &Snapshot, folder: &str) -> Result<Vec<Item>, Error> {
         let mut entries = Vec::new();
-        if folder.is_empty() {
+        if let Some(p) = &self.plain {
+            entries = p.browse(&version.id, folder)?;
+        } else if folder.is_empty() {
             for (parent, names) in by_parent(&stored_paths(version)) {
                 let list = self.with(|r| r.list(&version.id, &parent))?;
                 entries.extend(
@@ -256,7 +306,15 @@ impl Vault {
         on_progress: &mut dyn FnMut(Progress),
     ) -> Result<Restored, Error> {
         let groups = if items.is_empty() {
-            by_parent(&stored_paths(version))
+            let paths = match &self.plain {
+                Some(_) => version
+                    .paths
+                    .iter()
+                    .filter_map(|p| crate::plain::stored(Path::new(p)))
+                    .collect(),
+                None => stored_paths(version),
+            };
+            by_parent(&paths)
         } else {
             by_parent(items)
         };
@@ -270,6 +328,10 @@ impl Vault {
             };
             fs::create_dir_all(&target).map_err(disk_error)?;
             let mut run = |to: &Path| {
+                if let Some(p) = &self.plain {
+                    let done = p.fetch(&version.id, &parent, &names, to, cancel, on_progress);
+                    return done.map_err(Error::from);
+                }
                 self.with(|r| {
                     r.restore_items(
                         &version.id,
@@ -302,6 +364,24 @@ impl Vault {
             }
         }
         Ok(done)
+    }
+}
+
+impl From<backups::Error> for Error {
+    fn from(e: backups::Error) -> Self {
+        use crate::server::Error as S;
+        use backups::Error as B;
+        match e {
+            B::DiskFull => Error::DiskFull,
+            B::Cancelled => Error::Cancelled,
+            B::VaultMissing => Error::RepositoryMissing,
+            B::Busy => Error::Locked,
+            B::ServerUnreachable { detail } => Error::Server(S::Unreachable(detail)),
+            B::ServerChanged { found } => Error::Server(S::Changed { found }),
+            B::ServerRefused => Error::Server(S::Refused),
+            B::Other { detail } | B::DestinationUnwritable { detail } => failed(&detail),
+            e => failed(&format!("{e:?}")),
+        }
     }
 }
 
@@ -361,9 +441,12 @@ fn stored_path(native: &str) -> String {
 }
 
 /// Emplacement d'origine sur cet ordinateur.
-fn original_path(stored: &str) -> Option<PathBuf> {
+pub(crate) fn original_path(stored: &str) -> Option<PathBuf> {
     if !cfg!(windows) {
         return Some(stored.into());
+    }
+    if stored.starts_with("//") {
+        return Some(stored.replace('/', "\\").into());
     }
     let (drive, rest) = stored
         .strip_prefix('/')?

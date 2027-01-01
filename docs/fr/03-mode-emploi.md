@@ -58,9 +58,20 @@ Il faut un serveur qui accepte les connexions SFTP par SSH, et un compte sur ce 
 
 Le mot de passe du serveur sert une seule fois et n'est jamais enregistré. BackupMe ajoute sa propre clé à votre compte sur le serveur, puis utilise cette clé. Si l'empreinte du serveur change un jour, BackupMe refuse de s'y connecter et vous avertit.
 
-Vos fichiers sont chiffrés avant de partir. L'espace libre s'affiche seulement si le serveur le donne, et il n'est pas possible d'y réserver de l'espace.
+Dans un coffre chiffré, vos fichiers sont chiffrés avant de partir. L'espace libre s'affiche seulement si le serveur le donne, et il n'est pas possible d'y réserver de l'espace.
 
 ### 3. Protection
+
+Choisissez d'abord sous quelle forme garder vos fichiers. Ce choix ne change plus ensuite.
+
+| | Coffre chiffré | Copies lisibles |
+| --- | --- | --- |
+| S'ouvre sans BackupMe | Non | Oui, dans l'explorateur de fichiers |
+| Protégé si le disque est volé | Oui | Non |
+| Mot de passe | Oui, avec une clé de récupération | Aucun |
+| Convient pour | Documents personnels, clients, cloud | Photos ou fichiers à consulter partout |
+
+#### Avec un coffre chiffré
 
 Choisissez un mot de passe d'au moins 10 caractères. Une phrase facile à retenir convient bien.
 
@@ -69,6 +80,26 @@ BackupMe vous donne aussi une **clé de récupération**, qui ouvre le coffre si
 > **Sans le mot de passe ni la clé, vos fichiers sont perdus.** BackupMe ne garde aucune copie de l'un ou de l'autre et ne peut pas vous dépanner.
 
 ![Étape 3 : le mot de passe à gauche et la clé de récupération à droite](../images/fr/creer-3-protection.webp)
+
+#### Avec des copies lisibles
+
+![Étape 3 : les copies lisibles choisies, avec l'avertissement sur l'absence de chiffrement](../images/fr/copies-lisibles.webp)
+
+Il n'y a rien d'autre à choisir. Le dossier de la sauvegarde contient ensuite :
+
+| Dossier | Contenu |
+| --- | --- |
+| `Fichiers` | Votre dernière sauvegarde, avec les mêmes dossiers que sur l'ordinateur |
+| `Anciennes versions` | Un dossier par date, avec les fichiers changés ou effacés depuis cette date |
+| `backupme` | La liste des fichiers de chaque version. N'y touchez pas |
+
+Ouvrez et copiez ce que vous voulez, mais ne modifiez rien à cet endroit : votre changement serait perdu. Pour revoir une date au complet, utilisez plutôt **Restaurer**.
+
+> **Toute personne qui a accès à cet endroit peut lire vos fichiers.** Pensez-y surtout pour un cloud, un serveur ou une clé USB.
+
+- Certains noms ne sont pas acceptés partout, par exemple avec un `?` ou un `:` sous Windows et dans OneDrive. BackupMe vous donne la liste des fichiers à renommer.
+- Un raccourci de type « lien symbolique » n'apparaît pas dans `Fichiers`, mais **Restaurer** le remet en place.
+- L'option **Fichiers ouverts** ne s'applique pas à ce format. Pour les fichiers d'Outlook, choisissez un coffre chiffré.
 
 ### 4. Horaire
 
@@ -79,7 +110,7 @@ BackupMe vous donne aussi une **clé de récupération**, qui ouvre le coffre si
 | Choix | Ce qui est gardé |
 | --- | --- |
 | Garder les anciennes versions | Toutes celles du dernier jour, puis une par jour pendant 7 jours, une par semaine pendant 4 semaines et une par mois pendant 12 mois |
-| Remplacer l'ancienne version | La plus récente seulement. Un fichier effacé par erreur disparaît donc du coffre à la sauvegarde suivante |
+| Remplacer l'ancienne version | La plus récente seulement. Un fichier effacé par erreur disparaît donc de la sauvegarde à la sauvegarde suivante |
 
 **Si l'espace manque**, choisissez ce que fait BackupMe :
 
@@ -104,8 +135,8 @@ Vérifiez, puis cliquez sur **Créer et sauvegarder maintenant**.
 
 | Résultat | Signification |
 | --- | --- |
-| Réussie | Tous les fichiers choisis sont dans le coffre |
-| Réussie, avec des fichiers manquants | Une version existe, mais certains fichiers n'ont pas pu être lus. Cliquez sur **Voir la liste** |
+| Réussie | Tous les fichiers choisis sont dans la sauvegarde |
+| Réussie, avec des fichiers manquants | Une version existe, mais certains fichiers n'ont pas pu être lus, ou leur nom n'est pas accepté. Cliquez sur **Voir la liste** |
 | Échouée | Aucune nouvelle version. Le message explique pourquoi, et les versions précédentes sont intactes |
 | Arrêtée | Vous avez arrêté la sauvegarde. La prochaine reprendra ce qui est déjà copié |
 
@@ -120,10 +151,12 @@ Cliquez sur **Détails** pour voir l'historique, l'horaire et l'espace libre.
 - **Modifier l'horaire** change la fréquence, les versions gardées et ce qui arrive si l'espace manque. Une sauvegarde créée avec une ancienne version de BackupMe garde toutes ses versions tant que vous ne changez pas ce choix.
 - **Modifier les fichiers** change les fichiers choisis. Les versions déjà enregistrées ne changent pas.
 - **Suspendre** arrête l'horaire de cette sauvegarde jusqu'à **Reprendre**.
-- **Gérer les versions** permet d'en supprimer une, après le mot de passe.
-- **Retirer** enlève la sauvegarde de la liste, après le mot de passe. Le coffre reste à sa place et peut encore être ouvert depuis **Restaurer**.
+- **Gérer les versions** permet d'en supprimer une.
+- **Retirer** enlève la sauvegarde de la liste. Ses fichiers restent à leur place et peuvent encore être ouverts depuis **Restaurer**.
 
-Une fois par semaine, BackupMe relit une partie du coffre pour vérifier que vos fichiers sont encore intacts. Tout est relu en 12 semaines.
+Pour supprimer une version ou retirer une sauvegarde, un coffre chiffré demande le mot de passe. Des copies lisibles demandent seulement une confirmation.
+
+Une fois par semaine, BackupMe relit une partie de la sauvegarde pour vérifier que vos fichiers sont encore intacts. Tout est relu en 12 semaines.
 
 ### Garder des copies ailleurs
 
@@ -151,11 +184,11 @@ La première copie se fait à la prochaine sauvegarde. Une copie qui échoue, pa
 
 La clé contient alors toute la sauvegarde, avec ses versions. Refaire la copie sur la même clé n'ajoute que les changements. BackupMe ne copie jamais sur une clé sans que vous le demandiez.
 
-Chaque copie s'ouvre comme la sauvegarde principale : dans **Restaurer**, choisissez **Ouvrir une autre sauvegarde…**, puis entrez le même mot de passe ou la même clé de récupération.
+Chaque copie s'ouvre comme la sauvegarde principale : dans **Restaurer**, choisissez **Ouvrir une autre sauvegarde…**, puis entrez le même mot de passe ou la même clé de récupération. Une copie prend la forme de la sauvegarde principale : des copies lisibles donnent des copies lisibles, qui s'ouvrent sans mot de passe.
 
 ## Voir l'historique
 
-**Historique** montre chaque action faite par vous ou par BackupMe, de la plus récente à la plus ancienne : sauvegardes, copies, restaurations, ménage des anciennes versions, contrôles du coffre et changements de réglages.
+**Historique** montre chaque action faite par vous ou par BackupMe, de la plus récente à la plus ancienne : sauvegardes, copies, restaurations, ménage des anciennes versions, contrôles des données et changements de réglages.
 
 Les boutons du haut limitent la liste. **Problèmes** montre seulement ce qui a échoué, ce qui a été interrompu et ce qui a des fichiers manquants. Si vous avez plusieurs sauvegardes, le menu **Sauvegarde** permet d'en choisir une.
 
@@ -184,7 +217,7 @@ BackupMe reste actif quand vous fermez la fenêtre. Son icône montre l'état de
 
 ## Les alertes
 
-BackupMe vous avertit quand une sauvegarde échoue, quand rien n'a réussi depuis plusieurs jours, quand l'espace diminue ou quand des données du coffre sont abîmées. L'avertissement revient une fois par jour tant que le problème dure.
+BackupMe vous avertit quand une sauvegarde échoue, quand rien n'a réussi depuis plusieurs jours, quand l'espace diminue ou quand des données de la sauvegarde sont abîmées. L'avertissement revient une fois par jour tant que le problème dure.
 
 Dans la fenêtre, cliquez sur **Voir le problème** pour lire la cause et les gestes à faire.
 

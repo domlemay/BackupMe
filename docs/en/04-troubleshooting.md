@@ -2,11 +2,11 @@
 
 Find the message you see, then follow the steps in order.
 
-## Vault not found
+## Backup not found
 
 The backup drive is probably unplugged. Plug it in, then try again. On Windows, also check that its letter has not changed. If it has, give it the same one again in Windows **Disk Management**. To only get files back, use **Open another backup…** in **Restore**.
 
-![The Details screen when the vault is not found, with what to do](../images/en/probleme.webp)
+![The Details screen when the backup is not found, with what to do](../images/en/probleme.webp)
 
 ## The server is not answering or refuses the connection
 
@@ -44,6 +44,15 @@ Click **See the list**. The most common causes:
 - an unplugged drive;
 - on a Mac, a folder protected by macOS: in **Settings**, under **Access to your folders**, click **Give access**.
 
+## The destination does not accept some names
+
+This happens with readable copies. Windows and several clouds refuse some signs, such as `?`, `:` or `"`. A drive may also confuse two names that differ only by capital letters.
+
+1. Click **See the list**.
+2. Rename these files on your computer, then click **Back up now**.
+
+An encrypted vault accepts every name.
+
 ## A planned backup did not run
 
 1. In **My backups**, see whether a message asks you to install or update the service.
@@ -51,13 +60,13 @@ Click **See the list**. The most common causes:
 3. Check that the drive was plugged in and the computer was on. On battery, BackupMe waits until the computer is plugged in, unless you uncheck that setting.
 4. Click **Back up now**. If it fails, the message explains why.
 
-## Some data in the vault is damaged
+## Some data in the backup is damaged
 
-BackupMe read back part of the vault and some data no longer matches. The drive may be failing.
+BackupMe read back part of the backup and some data no longer matches. The drive may be failing.
 
 1. Do not delete anything. Intact files can still be restored.
 2. Create a new backup, preferably on another drive.
-3. Keep the old vault as long as you might need an earlier version.
+3. Keep the old backup as long as you might need an earlier version.
 
 ## The password is rejected
 

@@ -2,18 +2,9 @@
 
 > **Nothing on this page is available in the application yet.** It describes planned screens, which may change. When a feature arrives, its explanation moves to the [user guide](03-user-guide.md).
 
-## Encrypted vault or readable copies
-
-| | Encrypted vault | Readable copies |
-| --- | --- | --- |
-| Opens without BackupMe | No | Yes |
-| Protected if the drive is stolen | Yes | No |
-| Good for | Personal documents, clients, cloud | Photos or files to read anywhere |
-
-The encrypted vault already exists. Readable copies will be added as a second choice.
-
 ## Also planned
 
+- Templates to back up databases and virtual machines.
 - An automatic restore test every month.
 - Searching for a file in earlier versions.
 
@@ -24,8 +15,8 @@ The encrypted vault already exists. Readable copies will be added as a second ch
 | 1. Foundations | The service, the window and the test. Done |
 | 2. Back up and restore | Your real files, in an encrypted vault on a local drive. Done |
 | 3. Automatic and monitored | Schedule, alerts, disk space and old versions. Done |
-| 4. Every destination | USB, NAS, cloud, servers, extra copies and the monthly full copy. Done, this is the current version |
-| 5. Readable copies | Copies that open without BackupMe |
+| 4. Every destination | USB, NAS, cloud, servers, extra copies and the monthly full copy. Done |
+| 5. Readable copies | Copies that open without BackupMe. Done, this is the current version |
 | 6. Databases and virtual machines | Commands before and after the backup |
 | 7. Public beta | Installers for Windows, macOS and Linux |
 | 8. Version 1.0 | Signed applications, recognized by Windows and macOS |

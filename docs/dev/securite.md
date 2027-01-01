@@ -25,17 +25,20 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 | Taille des requêtes et nombre de connexions limités | `server.rs` |
 | Mot de passe jamais enregistré. Le coffre a trois clés : mot de passe, clé de récupération et clé de l'ordinateur | `backups.rs` |
 | Clé de l'ordinateur gardée par le trousseau du système | `app/src-tauri` |
-| Mot de passe exigé pour restaurer et pour retirer une sauvegarde | `backups.rs`, `app/src-tauri` |
+| Mot de passe exigé pour restaurer et pour retirer un coffre chiffré | `backups.rs`, `app/src-tauri` |
 | Mot de passe d'un serveur utilisé une fois, jamais enregistré. La clé SSH est tirée de la clé de l'ordinateur et n'est écrite nulle part | `server.rs` |
 | Empreinte d'un serveur acceptée par la personne, puis exigée à chaque connexion, avant tout envoi de secret | `server.rs` |
 | Clé ajoutée au serveur avec `restrict` : ni terminal, ni redirection de réseau | `server.rs` |
 | Restauration dans un dossier d'attente, sans rien remplacer par défaut | `vault.rs` |
+| Avertissement avant de garder des copies lisibles, et avant d'en ajouter une dans un cloud ou sur un serveur | `Wizard.svelte`, `Copies.svelte` |
+| Chemins d'une liste de copies lisibles validés avant toute lecture ou écriture | `plain.rs` |
 | Réglages `RESTIC_*` de l'ordinateur ignorés | `restic.rs` |
 | Empreinte SHA-256 de restic vérifiée au téléchargement | `scripts/fetch-restic.mjs` |
 | Restrictions systemd, dont `NoNewPrivileges` | `install.rs` |
 
 ## Limites connues
 
+- Les copies lisibles ne sont pas chiffrées et n'ont aucun mot de passe. Leurs empreintes révèlent un fichier abîmé, pas une modification faite exprès par quelqu'un qui peut aussi changer les listes.
 - restic ne lit une nouvelle clé que dans un fichier. La clé de récupération et celle de l'ordinateur passent par un fichier temporaire réservé au compte, effacé aussitôt.
 - Tout programme lancé par la même personne peut demander la clé de l'ordinateur au trousseau, et donc lire ses sauvegardes sans mot de passe.
 - Un administrateur qui permet les fichiers ouverts donne à ses sauvegardes tous ses droits. Un programme lancé par la même personne pourrait en profiter pour lire des fichiers réservés aux administrateurs.

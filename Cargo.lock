@@ -282,7 +282,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "backupme-account"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "interprocess",
  "libc",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "backupme-app"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "backupme-account",
  "backupme-core",
@@ -311,10 +311,11 @@ dependencies = [
 
 [[package]]
 name = "backupme-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "backupme-account",
  "dunce",
+ "flate2",
  "fs4",
  "futures",
  "getrandom 0.4.4",
@@ -328,11 +329,12 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "tokio",
+ "unicode-normalization",
 ]
 
 [[package]]
 name = "backupme-service"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "backupme-account",
  "backupme-core",
@@ -2634,6 +2636,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ntapi"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3b335231dfd352ffb0f8017f3b6027a4917f7df785ea2143d8af2adc66980ae"
+dependencies = [
+ "winapi",
+]
+
+[[package]]
 name = "num"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4381,6 +4392,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
 dependencies = [
  "libc",
+ "memchr",
+ "ntapi",
  "objc2-core-foundation",
  "objc2-io-kit",
  "windows",
@@ -4901,6 +4914,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tokio"
 version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5120,6 +5139,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-segmentation"

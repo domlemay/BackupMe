@@ -210,6 +210,11 @@
           </dd>
           <dt>{d.keep}</dt>
           <dd>{t.schedule.keepShort[row.options.keep]}</dd>
+          <dt>{d.format}</dt>
+          <dd>
+            {t.wizard.formats[row.format].title}
+            {#if row.format === "plain"}<br /><span class="small">{d.plainWhere}</span>{/if}
+          </dd>
           <dt>{d.versions}</dt>
           <dd>{versions ? number(versions.length) : t.ui.unknown}</dd>
           <dt>{d.lastCheck}</dt>
@@ -278,6 +283,7 @@
     help={a.kind === "forget" ? t.home.forgetHelp(placeName(row)) : d.deleteHelp}
     confirm={a.kind === "forget" ? d.remove : d.deleteConfirm}
     danger
+    plain={row.format === "plain"}
     onclose={() => (asking = null)}
     onsubmit={async (password) => {
       if (a.kind === "forget") {

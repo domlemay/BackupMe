@@ -362,6 +362,10 @@ impl Link {
         Ok(self.rt.block_on(self.sftp.remove_file(path))?)
     }
 
+    pub fn remove_empty(&self, path: &str) -> Result<(), Error> {
+        Ok(self.rt.block_on(self.sftp.remove_dir(path))?)
+    }
+
     /// Un lien vers un dossier est retiré, jamais suivi.
     pub fn remove_folder(&self, path: &str) -> Result<(), Error> {
         let all = match self.list(path) {

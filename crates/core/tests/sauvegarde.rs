@@ -2,7 +2,7 @@
 //! Exige `BACKUPME_RESTIC` : voir scripts/fetch-restic.mjs.
 
 use backupme_core::{
-    backups::{Backup, Backups, Error, Launch, NewBackup, Outcome, Secrets},
+    backups::{Backup, Backups, Error, Format, Launch, NewBackup, Outcome, Secrets},
     copies::When,
     journal::{Action, Entry, State},
     restic::{default_binary, Restic},
@@ -19,6 +19,9 @@ use std::{
         Arc, Mutex,
     },
 };
+
+#[path = "sauvegarde/lisible.rs"]
+mod lisible;
 
 const PASSWORD: &str = "une bonne phrase été";
 static GO: AtomicBool = AtomicBool::new(false);
@@ -83,6 +86,7 @@ impl Lab {
     fn draft(&self, rules: &[(&str, bool)]) -> NewBackup {
         NewBackup {
             server: None,
+            format: Format::Vault,
             name: "Projets clients".into(),
             selection: Selection {
                 rules: rules.iter().map(|(p, on)| (self.at(p), *on)).collect(),

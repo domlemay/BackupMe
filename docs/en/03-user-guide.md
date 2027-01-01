@@ -58,9 +58,20 @@ You need a server that accepts SFTP connections over SSH, and an account on that
 
 The server password is used only once and is never saved. BackupMe adds its own key to your account on the server, then uses that key. If the server's fingerprint ever changes, BackupMe refuses to connect and warns you.
 
-Your files are encrypted before they leave. The free space is shown only if the server reports it, and space cannot be set aside there.
+In an encrypted vault, your files are encrypted before they leave. The free space is shown only if the server reports it, and space cannot be set aside there.
 
 ### 3. Protection
+
+First choose the form in which your files are kept. This choice cannot be changed later.
+
+| | Encrypted vault | Readable copies |
+| --- | --- | --- |
+| Opens without BackupMe | No | Yes, in the file explorer |
+| Protected if the drive is stolen | Yes | No |
+| Password | Yes, with a recovery key | None |
+| Good for | Personal documents, clients, cloud | Photos or files to read anywhere |
+
+#### With an encrypted vault
 
 Choose a password of at least 10 characters. A phrase you remember easily works well.
 
@@ -69,6 +80,26 @@ BackupMe also gives you a **recovery key**, which opens the vault if you forget 
 > **Without the password or the key, your files are lost.** BackupMe keeps no copy of either and cannot help you out.
 
 ![Step 3: the password on the left and the recovery key on the right](../images/en/creer-3-protection.webp)
+
+#### With readable copies
+
+![Step 3: readable copies chosen, with the warning that nothing is encrypted](../images/en/copies-lisibles.webp)
+
+There is nothing else to choose. The backup folder then holds the folders below. Their names are in French in every language.
+
+| Folder | Content |
+| --- | --- |
+| `Fichiers` (files) | Your latest backup, with the same folders as on the computer |
+| `Anciennes versions` (earlier versions) | One folder per date, with the files changed or deleted since that date |
+| `backupme` | The list of files in each version. Leave it alone |
+
+Open and copy what you want, but change nothing there: your change would be lost. To see a whole date again, use **Restore** instead.
+
+> **Anyone with access to that location can read your files.** Keep this in mind for a cloud, a server or a USB key.
+
+- Some names are not accepted everywhere, for example with a `?` or a `:` on Windows and in OneDrive. BackupMe lists the files to rename.
+- A symbolic link does not appear in `Fichiers`, but **Restore** puts it back.
+- The **Open files** option does not apply to this format. For Outlook files, choose an encrypted vault.
 
 ### 4. Schedule
 
@@ -79,7 +110,7 @@ BackupMe also gives you a **recovery key**, which opens the vault if you forget 
 | Choice | What is kept |
 | --- | --- |
 | Keep earlier versions | Every version from the last day, then one a day for 7 days, one a week for 4 weeks and one a month for 12 months |
-| Replace the earlier version | Only the latest. A file deleted by mistake therefore leaves the vault at the next backup |
+| Replace the earlier version | Only the latest. A file deleted by mistake therefore leaves the backup at the next backup |
 
 **If space runs out**, choose what BackupMe does:
 
@@ -104,8 +135,8 @@ Check everything, then click **Create and back up now**.
 
 | Result | Meaning |
 | --- | --- |
-| Successful | Every chosen file is in the vault |
-| Done, with missing files | A version exists, but some files could not be read. Click **See the list** |
+| Successful | Every chosen file is in the backup |
+| Done, with missing files | A version exists, but some files could not be read, or their name is not accepted. Click **See the list** |
 | Failed | No new version. The message explains why, and earlier versions are intact |
 | Stopped | You stopped the backup. The next one reuses what is already copied |
 
@@ -120,10 +151,12 @@ Click **Details** to see the history, the schedule and the free space.
 - **Change schedule** changes the frequency, the versions kept and what happens if space runs out. A backup created with an older version of BackupMe keeps every version until you change this choice.
 - **Change files** changes the chosen files. Versions already saved do not change.
 - **Suspend** stops the schedule of this backup until you click **Resume**.
-- **Manage versions** lets you delete one, after asking for the password.
-- **Remove** takes the backup off the list, after asking for the password. The vault stays on its drive and can still be opened from **Restore**.
+- **Manage versions** lets you delete one.
+- **Remove** takes the backup off the list. Its files stay where they are and can still be opened from **Restore**.
 
-Once a week, BackupMe reads back part of the vault to check that your files are still intact. All of it is read within 12 weeks.
+To delete a version or remove a backup, an encrypted vault asks for the password. Readable copies only ask you to confirm.
+
+Once a week, BackupMe reads back part of the backup to check that your files are still intact. All of it is read within 12 weeks.
 
 ### Keep copies elsewhere
 
@@ -151,11 +184,11 @@ The first copy is made at the next backup. A copy that fails, for example becaus
 
 The key then holds the whole backup, with its versions. Copying to the same key again only adds the changes. BackupMe never copies to a key unless you ask.
 
-Every copy opens like the main backup: in **Restore**, choose **Open another backup…**, then enter the same password or recovery key.
+Every copy opens like the main backup: in **Restore**, choose **Open another backup…**, then enter the same password or recovery key. A copy takes the form of the main backup: readable copies give readable copies, which open without a password.
 
 ## See the history
 
-**History** shows every action done by you or by BackupMe, newest first: backups, copies, restores, cleaning up old versions, vault checks and changes to settings.
+**History** shows every action done by you or by BackupMe, newest first: backups, copies, restores, cleaning up old versions, data checks and changes to settings.
 
 The buttons at the top narrow the list. **Problems** shows only what failed, what was interrupted and what has missing files. If you have several backups, the **Backup** menu lets you choose one.
 
@@ -184,7 +217,7 @@ BackupMe stays active when you close the window. Its icon shows how your backups
 
 ## Alerts
 
-BackupMe warns you when a backup fails, when nothing has succeeded for several days, when space is running low or when data in the vault is damaged. The warning comes back once a day while the problem lasts.
+BackupMe warns you when a backup fails, when nothing has succeeded for several days, when space is running low or when data in the backup is damaged. The warning comes back once a day while the problem lasts.
 
 In the window, click **See the problem** to read the cause and what to do.
 

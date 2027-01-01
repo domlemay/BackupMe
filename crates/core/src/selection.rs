@@ -155,60 +155,75 @@ impl Selection {
 
     /// Parcourt les éléments cochés sans suivre les liens. `None` si annulé.
     pub fn measure(&self, since: Option<SystemTime>, cancel: &AtomicBool) -> Option<Size> {
+        let mut size = Size::default();
+        self.visit(cancel, &mut |_, m| match m {
+            Some(m) => size.add(m, since),
+            None => size.unreadable += 1,
+        })?;
+        Some(size)
+    }
+
+    /// Appelle `see` pour chaque élément coché, dossiers compris et avant leur
+    /// contenu. Sans détails, l'élément ne peut pas être lu. `None` si annulé.
+    pub fn visit(
+        &self,
+        cancel: &AtomicBool,
+        see: &mut dyn FnMut(&Path, Option<&fs::Metadata>),
+    ) -> Option<()> {
         let names: Vec<String> = self.names().iter().map(|n| n.to_lowercase()).collect();
         let tree = self.tree();
-        let mut walk = Walk {
-            names,
-            since,
-            cancel,
-            size: Size::default(),
-        };
+        let mut walk = Walk { names, cancel, see };
         for source in self.sources() {
             let node = source
                 .components()
                 .try_fold(&tree, |n, c| n.children.get(c.as_os_str()));
             match fs::symlink_metadata(&source) {
-                Ok(m) if m.is_dir() => walk.folder(&source, node, true)?,
-                Ok(m) => walk.file(&m),
-                Err(_) => walk.size.unreadable += 1,
+                Ok(m) => {
+                    (walk.see)(&source, Some(&m));
+                    if m.is_dir() {
+                        walk.folder(&source, node, true)?;
+                    }
+                }
+                Err(_) => (walk.see)(&source, None),
             }
         }
-        Some(walk.size)
+        Some(())
     }
 }
 
 struct Walk<'a> {
     names: Vec<String>,
-    since: Option<SystemTime>,
     cancel: &'a AtomicBool,
-    size: Size,
+    see: &'a mut dyn FnMut(&Path, Option<&fs::Metadata>),
 }
 
-impl Walk<'_> {
-    fn file(&mut self, m: &fs::Metadata) {
-        self.size.files += 1;
+impl Size {
+    fn add(&mut self, m: &fs::Metadata, since: Option<SystemTime>) {
+        if m.is_dir() {
+            return;
+        }
+        self.files += 1;
         if m.is_file() {
-            self.size.bytes += m.len();
-            if self
-                .since
-                .is_some_and(|s| m.modified().is_ok_and(|t| t > s))
-            {
-                self.size.newer_bytes += m.len();
+            self.bytes += m.len();
+            if since.is_some_and(|s| m.modified().is_ok_and(|t| t > s)) {
+                self.newer_bytes += m.len();
             }
         }
     }
+}
 
+impl Walk<'_> {
     fn folder(&mut self, path: &Path, node: Option<&Node>, included: bool) -> Option<()> {
         if self.cancel.load(Ordering::Relaxed) {
             return None;
         }
         let Ok(entries) = fs::read_dir(path) else {
-            self.size.unreadable += 1;
+            (self.see)(path, None);
             return Some(());
         };
         for entry in entries {
             let Ok(entry) = entry else {
-                self.size.unreadable += 1;
+                (self.see)(path, None);
                 continue;
             };
             let name = entry.file_name();
@@ -222,10 +237,14 @@ impl Walk<'_> {
                 continue;
             }
             match entry.metadata() {
-                Ok(m) if m.is_dir() => self.folder(&entry.path(), child, included)?,
-                Ok(m) if included => self.file(&m),
+                Ok(m) if m.is_dir() => {
+                    let inner = entry.path();
+                    (self.see)(&inner, Some(&m));
+                    self.folder(&inner, child, included)?;
+                }
+                Ok(m) if included => (self.see)(&entry.path(), Some(&m)),
                 Ok(_) => {}
-                Err(_) => self.size.unreadable += 1,
+                Err(_) => (self.see)(&entry.path(), None),
             }
         }
         Some(())

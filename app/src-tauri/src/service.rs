@@ -102,7 +102,7 @@ fn sync(all: &Backups, mine: &[Backup], mut known: TaskList, renew: Option<&str>
             continue;
         }
         // Sans clé dans le trousseau, la fenêtre demandera le mot de passe.
-        let Some(key) = all.computer_key(&b.id) else {
+        let Some(key) = all.computer_key(b) else {
             continue;
         };
         let e = Enrollment {

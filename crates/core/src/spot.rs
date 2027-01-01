@@ -116,6 +116,20 @@ impl Spot {
         }
     }
 
+    /// Contenu direct de plusieurs dossiers d'un même endroit, dans l'ordre.
+    pub fn children_of(folders: &[Spot]) -> Result<Vec<Vec<Child>>, Error> {
+        let mut paths = Vec::new();
+        for f in folders {
+            if let (Spot::Server(_, p), true) = (f, folders.len() > 1) {
+                paths.push(p.clone());
+            }
+        }
+        match folders.first() {
+            Some(Spot::Server(l, _)) if !paths.is_empty() => Ok(l.list_many(paths)?),
+            _ => folders.iter().map(Spot::children).collect(),
+        }
+    }
+
     /// Fichiers directs et ceux des sous-dossiers directs, avec leur taille.
     pub fn files(&self) -> Result<BTreeMap<String, u64>, Error> {
         let mut out = BTreeMap::new();
@@ -177,6 +191,15 @@ impl Spot {
         match self {
             Spot::Disk(p) => present(fs::remove_file(p)).map(drop),
             Spot::Server(l, p) => found(l.remove_file(p)).map(drop),
+        }
+    }
+
+    /// Efface ce dossier seulement s'il est vide.
+    pub fn remove_empty_folder(&self) {
+        // Un dossier plein refuse, et c'est voulu.
+        match self {
+            Spot::Disk(p) => drop(fs::remove_dir(p)),
+            Spot::Server(l, p) => drop(l.remove_empty(p)),
         }
     }
 

@@ -6,7 +6,7 @@ Ce guide s'adresse à tout le monde. Aucune connaissance en programmation n'est 
 
 ## Ce que fait BackupMe
 
-BackupMe copie vos fichiers et dossiers importants à un autre endroit, dans un coffre chiffré, puis vous permet de les récupérer. Il le fait tout seul, à l'heure que vous choisissez, et vous avertit si quelque chose ne va pas.
+BackupMe copie vos fichiers et dossiers importants à un autre endroit, dans un coffre chiffré ou sous forme de copies lisibles, puis vous permet de les récupérer. Il le fait tout seul, à l'heure que vous choisissez, et vous avertit si quelque chose ne va pas.
 
 ![L'écran Mes sauvegardes, avec trois sauvegardes d'exemple dont une en cours](../images/fr/accueil.webp)
 
@@ -14,8 +14,8 @@ BackupMe copie vos fichiers et dossiers importants à un autre endroit, dans un 
 
 1. **Installez BackupMe.** Suivez la page [Installation](02-installation.md) pour votre système. Il n'y a pas encore d'installateur public : pour l'instant, cette étape demande l'aide d'une personne à l'aise avec un terminal.
 2. **Branchez un disque externe.** Une sauvegarde rangée sur le même disque que vos fichiers disparaît avec eux.
-3. **Créez la sauvegarde.** Cliquez sur **Nouvelle sauvegarde**, cochez vos dossiers, choisissez le disque, un mot de passe, puis l'horaire.
-4. **Rangez la clé de récupération** ailleurs que sur l'ordinateur. Sans le mot de passe ni la clé, personne ne peut récupérer vos fichiers.
+3. **Créez la sauvegarde.** Cliquez sur **Nouvelle sauvegarde**, cochez vos dossiers, choisissez le disque, le format, puis l'horaire. Le coffre chiffré, proposé au départ, demande un mot de passe.
+4. **Rangez la clé de récupération** du coffre ailleurs que sur l'ordinateur. Sans le mot de passe ni la clé, personne ne peut récupérer vos fichiers.
 5. **Lancez la première sauvegarde.** Si BackupMe le demande, cliquez sur **Installer le service** : c'est lui qui fait les sauvegardes prévues. Récupérez ensuite un fichier dans **Restaurer** pour vérifier que tout fonctionne.
 
 Ensuite, vous n'avez plus rien à faire. Laissez le disque branché à l'heure prévue. Une icône près de l'horloge montre l'état de vos sauvegardes.
