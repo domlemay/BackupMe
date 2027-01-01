@@ -11,7 +11,7 @@ use crate::{
     plain::{self, Plain},
     power,
     preparation::{Preparation, Prepared, Reason, MAX_PREPARATIONS},
-    restic::{Error as ResticError, Problems, Progress, Restic, Snapshot},
+    restic::{Compared, Error as ResticError, Problems, Progress, Restic, Snapshot},
     selection::{temporary_folders, valid_name_pattern, Selection},
     server::{self, Link, Login, Server},
     settings::{Keep, Options, Preferences, WhenFull},
@@ -210,6 +210,13 @@ pub struct Backup {
     /// Fichier que le dernier essai n'a pas pu relire. Il fait partie du suivant.
     #[serde(default)]
     pub unreadable: Option<String>,
+    /// Fichiers de la dernière version. `None` quand le choix des fichiers vient
+    /// de changer : la comparaison ne dirait rien.
+    #[serde(default)]
+    pub known_files: Option<u64>,
+    /// Changement à expliquer. D'ici là, aucune ancienne version ne s'efface.
+    #[serde(default)]
+    pub suspect: Option<Suspect>,
     /// Autres endroits où la sauvegarde est copiée.
     #[serde(default)]
     pub copies: Vec<crate::copies::Copy>,
@@ -292,6 +299,34 @@ pub struct Run {
     /// Lancée par l'horaire, et non à la main.
     #[serde(default)]
     pub scheduled: bool,
+}
+
+/// Changement trop grand pour passer sans question : un rançongiciel, ou un
+/// dossier effacé par erreur.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Suspect {
+    /// Début de la sauvegarde qui l'a vu : les versions d'avant sont les bonnes.
+    pub since: String,
+    /// Fichiers modifiés ou disparus, sur `of`.
+    pub lost: u64,
+    pub of: u64,
+}
+
+/// Sous ce nombre de fichiers, tout changer est courant.
+const SUSPECT_FROM: u64 = 50;
+
+/// Combien des `before` fichiers ont changé ou disparu, si c'est au moins la
+/// moitié. Renommer un dossier ou changer des permissions ne compte pas : rien
+/// ne disparaît et aucun contenu n'est nouveau.
+fn too_many_changes(before: u64, now: u64, c: Compared) -> Option<u64> {
+    let gone = if c.partial {
+        0
+    } else {
+        before.saturating_sub(now)
+    };
+    let other = before.saturating_sub(c.same).saturating_sub(gone);
+    let lost = gone + other.min(c.fresh);
+    (before >= SUSPECT_FROM && lost * 2 >= before).then_some(lost)
 }
 
 /// Façon de lancer une sauvegarde.
@@ -754,6 +789,8 @@ impl Backups {
             damaged: false,
             tried: None,
             unreadable: None,
+            known_files: None,
+            suspect: None,
             copies: Vec::new(),
             preparations: Vec::new(),
             later: serde_json::Map::new(),
@@ -915,6 +952,7 @@ impl Backups {
         check_selection(&selection)?;
         let b = self.change(id, |b| {
             b.selection = selection;
+            b.known_files = None;
             b.clone()
         })?;
         self.note(Action::EditFiles, Some(&b));
@@ -1057,7 +1095,7 @@ impl Backups {
         cancel: &AtomicBool,
         on_progress: &mut dyn FnMut(Progress),
     ) -> Result<Run, Error> {
-        let b = self.get(id)?;
+        let mut b = self.get(id)?;
         if launch.open_files && !b.preparations.is_empty() {
             return Err(Error::TooManyRights);
         }
@@ -1095,6 +1133,7 @@ impl Backups {
             after,
             scheduled: launch.scheduled,
         };
+        let mut compared = None;
         let vault = match result {
             Ok((r, vault, spot)) => {
                 run.outcome = if r.problems.count == 0 {
@@ -1104,6 +1143,7 @@ impl Backups {
                 };
                 (run.files, run.bytes, run.added) = (r.files, r.bytes, r.added);
                 run.problems = r.problems;
+                compared = Some(r.compared);
                 Some((vault, spot))
             }
             Err(Error::Cancelled) => {
@@ -1119,6 +1159,9 @@ impl Backups {
         describe(&mut going.entry, &run);
         going.finish();
         self.record(id, &run)?;
+        if let Some(c) = compared {
+            b.suspect = self.compare(&b, &run, c)?;
+        }
         if let Some((vault, spot)) = vault {
             if let Err(e) = self.upkeep(&b, &vault, &run, cancel) {
                 if e != Error::Cancelled {
@@ -1143,6 +1186,32 @@ impl Backups {
             (_, Some(e)) => Err(e.clone()),
             _ => Ok(run),
         }
+    }
+
+    /// Note un changement suspect. Le premier reste : il dit depuis quand.
+    fn compare(&self, b: &Backup, run: &Run, c: Compared) -> Result<Option<Suspect>, Error> {
+        self.change(&b.id, |now| {
+            // Choix modifié pendant la sauvegarde : la suivante repart à neuf.
+            if now.selection == b.selection {
+                let lost = now
+                    .known_files
+                    .and_then(|before| Some((before, too_many_changes(before, run.files, c)?)));
+                if let (None, Some((of, lost))) = (&now.suspect, lost) {
+                    now.suspect = Some(Suspect {
+                        since: run.started.clone(),
+                        lost,
+                        of,
+                    });
+                }
+                now.known_files = Some(run.files);
+            }
+            now.suspect.clone()
+        })
+    }
+
+    /// La personne reconnaît le changement : le ménage reprend.
+    pub fn accept_changes(&self, id: &str) -> Result<(), Error> {
+        self.change(id, |b| b.suspect = None)
     }
 
     fn record(&self, id: &str, run: &Run) -> Result<(), Error> {
@@ -1269,6 +1338,7 @@ impl Backups {
             }
             other => other?,
         };
+        report.compared.partial = missing.count > 0;
         report.problems.merge(missing);
         Ok(report)
     }
@@ -1311,6 +1381,7 @@ impl Backups {
             bytes: done.bytes,
             added: done.added,
             problems: done.problems,
+            compared: done.compared,
         })
     }
 
@@ -1352,7 +1423,8 @@ impl Backups {
                 return Ok(());
             }
             let missing = Error::NotEnoughSpace { required, free };
-            if b.options.when_full != WhenFull::MakeRoom {
+            // `MIN_VERSIONS` protège aussi la sauvegarde qui découvre le changement.
+            if b.options.when_full != WhenFull::MakeRoom || b.suspect.is_some() {
                 return Err(missing);
             }
             let mine = own_versions(vault)?;
@@ -1404,7 +1476,7 @@ impl Backups {
     ) -> Result<(), Error> {
         // Une version incomplète ne remplace jamais la précédente.
         let unsure = b.options.keep == Keep::Last && run.outcome != Outcome::Success;
-        let cleaned = if b.options.keep != Keep::All && !unsure {
+        let cleaned = if b.options.keep != Keep::All && !unsure && b.suspect.is_none() {
             self.clean(b, vault, b.options.keep, cancel)
         } else {
             Ok(())

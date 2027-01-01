@@ -274,6 +274,8 @@ impl Backups {
             let keep = match c.when {
                 When::Backup => None,
                 When::Month { keep } => {
+                    // Après un changement suspect, rien d'ancien ne s'efface.
+                    let keep = if b.suspect.is_some() { u32::MAX } else { keep };
                     // Celle de ce mois est déjà faite, et n'est plus touchée.
                     if let Ok(s) = &spot {
                         if is_copy_of(&main, &s.join(&month)) == Ok(true) {

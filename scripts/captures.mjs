@@ -106,6 +106,10 @@ function sample(lang) {
     next: at(0, "17:15"),
     state: { kind: "retrying" },
   });
+  const suspect = row("travail", work, {
+    runs: workRuns,
+    alerts: [{ kind: "suspect", since: at(-1, "20:00"), lost: 2817, of: 3142 }],
+  });
   const folders = [
     [L("Bureau", "Desktop"), 2.3],
     ["Documents", 26.9],
@@ -254,6 +258,7 @@ function sample(lang) {
       },
     },
     broken,
+    suspect,
     server: L("Serveur de test", "Test server"),
   };
 }
@@ -355,6 +360,11 @@ const shots = [
   {
     name: "probleme",
     change: (d) => (d.replies.get_overview.backups = [d.broken]),
+    go: (p) => p.locator(".title").first().click(),
+  },
+  {
+    name: "suspect",
+    change: (d) => (d.replies.get_overview.backups = [d.suspect]),
     go: (p) => p.locator(".title").first().click(),
   },
   {

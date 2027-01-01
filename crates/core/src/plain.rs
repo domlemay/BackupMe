@@ -8,7 +8,7 @@
 
 use crate::{
     backups::{random_hex, Error},
-    restic::{Problems, Progress, Snapshot, SnapshotSummary, Speed},
+    restic::{Compared, Problems, Progress, Snapshot, SnapshotSummary, Speed},
     selection::Selection,
     settings::Keep,
     spot::Spot,
@@ -150,6 +150,7 @@ pub struct Done {
     pub bytes: u64,
     pub added: u64,
     pub problems: Problems,
+    pub compared: Compared,
 }
 
 fn broken(detail: impl std::fmt::Display) -> Error {
@@ -1087,9 +1088,16 @@ impl Plain {
         }
 
         let (mut count, mut size) = (0, 0);
+        let mut compared = Compared::default();
+        let known: HashSet<_> = of_last.values().map(|i| &i.sum).collect();
         for i in wanted.values().filter(|i| i.is_file()) {
             count += 1;
             size += i.size;
+            if of_last.get(&i.path).is_some_and(|o| o.sum == i.sum) {
+                compared.same += 1;
+            } else if !known.contains(&i.sum) {
+                compared.fresh += 1;
+            }
         }
         let added = bytes.into_inner();
         let kept = Kept {
@@ -1124,6 +1132,7 @@ impl Plain {
             problems: problems
                 .into_inner()
                 .unwrap_or_else(PoisonError::into_inner),
+            compared,
         })
     }
 

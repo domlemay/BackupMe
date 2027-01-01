@@ -112,6 +112,12 @@ Le contenu d'un fichier à la version V est donc dans le premier dossier daté, 
 
 rclone était prévu pour ce format. Le code de `Spot` suffisait déjà, et un programme de moins est installé.
 
+## Changement suspect
+
+Après chaque version, `too_many_changes` (`backups.rs`) compare le nombre de fichiers, les fichiers inchangés et les contenus nouveaux à la version d'avant. Pour un coffre, restic donne ces nombres (`files_unmodified`, `data_blobs`). Pour des copies lisibles, ils viennent des empreintes. Rien de plus n'est lu.
+
+Tant que `suspect` est rempli, ni le ménage, ni `MakeRoom`, ni la limite des copies du mois n'effacent quoi que ce soit. `known_files` est vidé quand le choix des fichiers change, pour ne pas confondre ce choix avec un effacement.
+
 ## Copies ailleurs
 
 Un coffre restic est fait de fichiers jamais modifiés, nommés par leur empreinte SHA-256. `mirror.rs` copie donc ceux qui manquent, vérifie l'empreinte de chacun pendant la copie et retire ceux que la source n'a plus. Aucun mot de passe n'est nécessaire, et les mêmes clés ouvrent la copie. Un fichier abîmé dans la source arrête la copie avant de remplacer quoi que ce soit.

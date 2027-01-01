@@ -48,6 +48,8 @@ fn choices(mut b: Backup) -> Backup {
     b.damaged = false;
     b.tried = None;
     b.unreadable = None;
+    b.known_files = None;
+    b.suspect = None;
     for c in &mut b.copies {
         c.done = None;
         c.error = None;

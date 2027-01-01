@@ -69,6 +69,21 @@ An encrypted vault accepts every name.
 3. Check that the drive was plugged in and the computer was on. On battery, BackupMe waits until the computer is plugged in, unless you uncheck that setting.
 4. Click **Back up now**. If it fails, the message explains why.
 
+## Many files changed at once
+
+At least half of your files have changed or are gone since the version before. No old version is deleted while waiting for your answer.
+
+- **You made the change**, for example a big clean-up or a program that converted your files: in **Details**, click **This is normal**.
+- **You do not know where it comes from**:
+
+1. Open a few files. If they no longer open, or if their names have an unknown ending, a virus may have encrypted them.
+2. Unplug the backup disk, then disconnect from the Internet.
+3. Have the computer cleaned before plugging the disk back in.
+4. In **Restore**, choose a version from before the date shown in the alert.
+5. Once everything is back, click **This is normal**.
+
+If space runs out in the meantime, BackupMe stops instead of deleting old versions.
+
 ## Some data in the backup is damaged
 
 BackupMe read back part of the backup and some data no longer matches. The drive may be failing.

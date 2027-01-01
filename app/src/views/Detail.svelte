@@ -83,6 +83,13 @@
         return { title: t.alerts.after_failed, text: errorText(a.error), steps: t.alerts.steps.after };
       if (a.kind === "low_space")
         return { title: t.alerts.low_space(bytes(a.free)), text: "", steps: t.alerts.steps.space };
+      if (a.kind === "suspect")
+        return {
+          title: t.alerts.suspect,
+          text: t.alerts.suspectText(when(a.since), number(a.lost), number(a.of)),
+          steps: t.alerts.steps.suspect,
+          normal: true,
+        };
       return { title: t.alerts.damaged, text: "", steps: t.alerts.steps.damaged };
     }),
   );
@@ -97,6 +104,18 @@
       await api.setOptions(row.id, options);
       await refresh();
       draft = null;
+    } catch (e) {
+      error = errorText(failure(e));
+    }
+    busy = false;
+  }
+
+  async function accept(): Promise<void> {
+    busy = true;
+    error = "";
+    try {
+      await api.acceptChanges(row.id);
+      await refresh();
     } catch (e) {
       error = errorText(failure(e));
     }
@@ -145,7 +164,7 @@
         </button>
       {:else}
         <button type="button" class="primary" disabled={job.id !== null} onclick={() => start(row)}>
-          {full ? d.freed : row.alerts.length ? d.retry : t.home.run}
+          {full ? d.freed : row.alerts.some((a) => a.kind !== "suspect") ? d.retry : t.home.run}
         </button>
       {/if}
     </div>
@@ -168,6 +187,12 @@
           <div class="actions start">
             <button type="button" class="secondary" onclick={() => (reconnecting = true)}>{t.server.reconnect}</button>
           </div>
+        {/if}
+        {#if "normal" in p}
+          <div class="actions start">
+            <button type="button" class="secondary" disabled={busy} onclick={() => void accept()}>{t.alerts.normal}</button>
+          </div>
+          {#if error}<p class="bad" role="alert">{error}</p>{/if}
         {/if}
       </div>
     </section>

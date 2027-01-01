@@ -140,6 +140,10 @@ const fr = {
     failed: "La dernière sauvegarde a échoué",
     late: (days: number) => (days === 1 ? "Aucune réussite depuis 1 jour" : `Aucune réussite depuis ${days} jours`),
     damaged: "Des données de la sauvegarde sont abîmées",
+    suspect: "Beaucoup de fichiers ont changé d’un coup",
+    suspectText: (date: string, n: string, of: string) =>
+      `Sauvegarde du ${date} : ${n} fichiers sur ${of} ont changé ou disparu. Aucune ancienne version ne sera effacée sans votre réponse.`,
+    normal: "C’est normal",
     after_failed: "La remise en marche après la sauvegarde a échoué",
     copy_failed: "Une copie n’est pas à jour",
     low_space: (free: string) => `Il reste seulement ${free} sur le disque`,
@@ -170,6 +174,11 @@ const fr = {
       ],
       sources_missing: ["Rebranchez le disque qui contient vos fichiers.", "Si vous les avez déplacés, choisissez-les de nouveau."],
       key: ["Lancez la sauvegarde et entrez le mot de passe du coffre. Une seule fois suffit."],
+      suspect: [
+        "Si ce changement vient de vous, cliquez sur C’est normal.",
+        "Sinon, débranchez le disque de sauvegarde et faites vérifier l’ordinateur : un virus a peut-être chiffré vos fichiers.",
+        "Une fois l’ordinateur sain, restaurez une version d’avant cette date.",
+      ],
       damaged: [
         "Ne supprimez rien. Les fichiers intacts restent récupérables.",
         "Créez une nouvelle sauvegarde, sur un autre disque de préférence. Celui-ci est peut-être en fin de vie.",
@@ -838,6 +847,10 @@ const en: typeof fr = {
     failed: "The last backup failed",
     late: (days) => (days === 1 ? "No success for 1 day" : `No success for ${days} days`),
     damaged: "Some data in the backup is damaged",
+    suspect: "Many files changed at once",
+    suspectText: (date, n, of) =>
+      `Backup of ${date}: ${n} of ${of} files changed or disappeared. No old version will be deleted without your answer.`,
+    normal: "This is normal",
     after_failed: "Starting things again after the backup failed",
     copy_failed: "A copy is out of date",
     low_space: (free) => `Only ${free} left on the disk`,
@@ -866,6 +879,11 @@ const en: typeof fr = {
       ],
       sources_missing: ["Plug in the disk that holds your files.", "If you moved them, choose them again."],
       key: ["Start the backup and enter the vault password. Once is enough."],
+      suspect: [
+        "If you made this change, click This is normal.",
+        "If not, unplug the backup disk and have the computer checked: a virus may have encrypted your files.",
+        "Once the computer is clean, restore a version from before this date.",
+      ],
       damaged: [
         "Do not delete anything. Intact files can still be restored.",
         "Create a new backup, preferably on another disk. This one may be failing.",

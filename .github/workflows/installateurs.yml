@@ -118,6 +118,19 @@ jobs:
           }
           $path = (Get-CimInstance Win32_Service -Filter "Name='BackupMe'").PathName
           if ($path -notlike "*$dir\service\backupme-service.exe*") { throw "service : $path" }
+          # Une panne : le système doit relancer le service.
+          $id = (Get-CimInstance Win32_Service -Filter "Name='BackupMe'").ProcessId
+          Stop-Process -Id $id -Force
+          foreach ($t in 1..30) {
+            Start-Sleep 1
+            $new = (Get-CimInstance Win32_Service -Filter "Name='BackupMe'").ProcessId
+            if ($new -and $new -ne $id) { & "$dir\backupme-service.exe" status; if (!$LASTEXITCODE) { break } }
+          }
+          if (!$new -or $new -eq $id -or $LASTEXITCODE) { throw "le service n'est pas reparti" }
+          $before = (Get-Process -Id $new).TotalProcessorTime.TotalSeconds
+          Start-Sleep 30
+          $p = Get-Process -Id $new
+          "Au repos : {0:n1} Mo, {1:n2} s de processeur en 30 s" -f ($p.WorkingSet64 / 1MB), ($p.TotalProcessorTime.TotalSeconds - $before)
           Start-Process "$dir\uninstall.exe" /S -Wait
           foreach ($t in 1..30) { if (!(Test-Path $dir)) { break }; Start-Sleep 1 }
           if (Test-Path $dir) { Get-ChildItem -Recurse $dir; throw 'il reste des fichiers' }
@@ -133,6 +146,13 @@ jobs:
           sudo "$S" install
           for i in $(seq 20); do "$S" status && break; sleep 1; done
           "$S" selftest
+          # Une panne : le système doit relancer le service.
+          id() { sudo launchctl print system/app.backupme.service | awk '$1 == "pid" {print $3}'; }
+          old="$(id)"
+          sudo kill -9 "$old"
+          for i in $(seq 30); do sleep 1; new="$(id)"; [ -n "$new" ] && [ "$new" != "$old" ] && "$S" status && break; done
+          [ -n "$new" ] && [ "$new" != "$old" ] && "$S" status
+          sudo ps -o rss=,time= -p "$new"; sleep 30; sudo ps -o rss=,time= -p "$new"
           sudo "$S" uninstall
           test ! -e "/Library/Application Support/BackupMe/bin"
           test ! -e /Library/LaunchDaemons/app.backupme.service.plist
@@ -146,6 +166,13 @@ jobs:
             for t in $(seq 20); do backupme-service status && break; sleep 1; done
             backupme-service selftest
           done
+          # Une panne : le système doit relancer le service.
+          id() { systemctl show -p MainPID --value backupme; }
+          old="$(id)"
+          sudo kill -9 "$old"
+          for t in $(seq 30); do sleep 1; new="$(id)"; [ "$new" != 0 ] && [ "$new" != "$old" ] && backupme-service status && break; done
+          [ "$new" != 0 ] && [ "$new" != "$old" ] && backupme-service status
+          ps -o rss=,time= -p "$new"; sleep 30; ps -o rss=,time= -p "$new"
           sudo apt-get remove -y -qq backup-me
           ! systemctl cat backupme.service
           test ! -e /usr/local/lib/backupme
