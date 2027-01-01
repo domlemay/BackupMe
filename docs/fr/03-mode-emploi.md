@@ -10,6 +10,9 @@ Cette page décrit la version actuelle de BackupMe, écran par écran. Elle gran
 - **Réglages** règle la vitesse et les alertes, et montre si le service fonctionne.
 - **Aide** contient les pages que vous lisez maintenant. Elles sont incluses dans l'application et se lisent sans connexion Internet.
 - **Mise à jour** apparaît sous **Aide** seulement quand une nouvelle version est prête.
+- **Faire un don**, en bas, explique comment soutenir BackupMe. Rien ne vous oblige à le faire.
+
+Le numéro de version est écrit tout en bas du menu.
 
 La fenêtre s'affiche en français si votre système est en français, et en anglais dans les autres cas.
 
@@ -307,7 +310,7 @@ Quand une sauvegarde prévue échoue plusieurs fois le même jour pour la même 
 
 ## L'icône près de l'horloge
 
-BackupMe reste actif quand vous fermez la fenêtre. Son icône montre l'état de vos sauvegardes, et son menu permet de :
+BackupMe reste actif quand vous fermez la fenêtre, sauf si vous décochez **Garder BackupMe actif en arrière-plan** dans les **Réglages**. Son icône montre l'état de vos sauvegardes, et son menu permet de :
 
 - rouvrir la fenêtre, avec **Ouvrir BackupMe**;
 - récupérer des fichiers, avec **Restaurer des fichiers**;
@@ -330,8 +333,8 @@ L'écran **Réglages** vaut pour toutes vos sauvegardes.
 
 | Réglage | Effet |
 | --- | --- |
+| Garder BackupMe actif en arrière-plan | Cochée, l'option garde l'icône et les alertes après la fermeture de la fenêtre. Décochée, fermer la fenêtre quitte BackupMe. Les sauvegardes prévues se font quand même, par le service |
 | Afficher l'icône de BackupMe à l'ouverture de session | Montre l'icône et les alertes dès votre arrivée |
-| Rester actif quand la fenêtre est fermée | Garde l'icône et les alertes |
 | Vitesse | **Discrète** laisse passer vos autres programmes. **Maximale** termine le plus vite possible |
 | Limite d'écriture | Ralentit la copie vers le disque. 0 pour aucune limite |
 | Attendre quand l'ordinateur est sur batterie | La sauvegarde se fait une fois l'ordinateur branché |

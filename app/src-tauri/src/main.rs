@@ -499,14 +499,22 @@ fn open_disk_access() {
     }
 }
 
-/// Page du dépôt, et non du service de dons : elle peut changer sans nouvelle
-/// version de l'application.
-const SUPPORT: &str = "https://github.com/domlemay/BackupMe/blob/main/docs/soutenir.md";
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum SupportPage {
+    Donate,
+    /// Page du dépôt : elle peut changer sans nouvelle version de l'application.
+    Other,
+}
 
-/// Montre la page de soutien dans le navigateur. La fenêtre ne choisit pas l'adresse.
+/// Montre une page de soutien dans le navigateur. La fenêtre ne choisit pas l'adresse.
 #[tauri::command]
-fn open_support(app: AppHandle) -> bool {
-    app.opener().open_url(SUPPORT, None::<&str>).is_ok()
+fn open_support(app: AppHandle, page: SupportPage) -> bool {
+    let address = match page {
+        SupportPage::Donate => "https://github.com/sponsors/domlemay",
+        SupportPage::Other => "https://github.com/domlemay/BackupMe/blob/main/docs/soutenir.md",
+    };
+    app.opener().open_url(address, None::<&str>).is_ok()
 }
 
 /// Écran demandé avant que la fenêtre soit prête.

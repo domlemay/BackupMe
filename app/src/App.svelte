@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getVersion } from "@tauri-apps/api/app";
   import { listen } from "@tauri-apps/api/event";
   import { api, type Backup } from "./api";
   import { all, refresh } from "./overview.svelte";
@@ -8,6 +9,7 @@
   import { percent, t } from "./i18n";
   import Dialog from "./parts/Dialog.svelte";
   import Icon, { type IconName } from "./parts/Icon.svelte";
+  import Support from "./parts/Support.svelte";
   import UpdateNotice from "./parts/UpdateNotice.svelte";
   import Help from "./views/Help.svelte";
   import History from "./views/History.svelte";
@@ -34,6 +36,9 @@
   const asked = $derived(all.now?.backups.find((b) => b.id === runs.asking));
   let closing = $state(false);
   let updating = $state(false);
+  let supporting = $state(false);
+  let version = $state("");
+  void getVersion().then((v) => (version = v));
 
   // `all.now` est relu souvent.
   $effect(() => {
@@ -86,6 +91,12 @@
         <Icon name="download" />{update.installing ? t.update.working(percent(update.share)) : t.update.menu}
       </button>
     {/if}
+    <div class="bottom">
+      <button type="button" class="entry" onclick={() => (supporting = true)}>
+        <Icon name="heart" />{t.support.menu}
+      </button>
+      {#if version}<p class="version-number">{t.ui.version(version)}</p>{/if}
+    </div>
   </nav>
   <main>
     {#if view === "home" && detail}
@@ -137,6 +148,8 @@
     </div>
   </Dialog>
 {/if}
+
+{#if supporting}<Support onclose={() => (supporting = false)} />{/if}
 
 {#if closing}
   <Dialog title={t.home.closeTitle} onclose={() => (closing = false)}>
