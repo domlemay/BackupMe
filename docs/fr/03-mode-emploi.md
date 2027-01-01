@@ -347,7 +347,7 @@ Sous Windows, un programme peut bloquer les fichiers qu'il utilise. Cochez **Sau
 | --- | --- |
 | À côté de l'original | Rien n'est remplacé. Si l'original existe encore, la copie porte la mention « restauré » et la date |
 | Dans un autre dossier | Vous choisissez le dossier |
-| Remplacer l'original | Le fichier actuel est remplacé, après une confirmation. Les fichiers ajoutés depuis dans un dossier restent là |
+| Remplacer l'original | Le fichier actuel est remplacé, après une confirmation. Les fichiers ajoutés depuis dans un dossier restent là. Si la sauvegarde est abîmée et que le disque a assez de place, l'original est gardé |
 
 Chaque fichier restauré est relu et vérifié.
 

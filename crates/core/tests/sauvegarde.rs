@@ -266,6 +266,93 @@ fn restoring_never_replaces_without_being_asked() {
     restore(Place::Replace);
     assert_eq!(read("moi/Contrats/bail.txt"), "version 1");
     assert_eq!(fs::read_dir(l.at("moi/Contrats")).unwrap().count(), 3);
+
+    // Un dossier entier : ce qui a été ajouté depuis reste là.
+    l.write("moi/Contrats/bail.txt", b"version 3");
+    l.write("moi/Contrats/nouveau.txt", b"ajout");
+    let whole = |place| {
+        let vault = l.app.known_vault(&b.id).unwrap();
+        vault.restore(old, &[], &place, "abîmé", &GO, &mut |_| {})
+    };
+    whole(Place::Replace).unwrap();
+    assert_eq!(read("moi/Contrats/bail.txt"), "version 1");
+    assert_eq!(read("moi/Contrats/nouveau.txt"), "ajout");
+
+    // Une sauvegarde abîmée ne détruit pas l'original.
+    l.write("moi/Contrats/bail.txt", b"version 4");
+    for p in tree(&b.vault_path().join("data")).into_iter() {
+        if let (path, Some(content)) = p {
+            let path = b.vault_path().join("data").join(path);
+            fs::remove_file(&path).unwrap();
+            fs::write(&path, noise(content.len())).unwrap();
+        }
+    }
+    if let Ok(r) = whole(Place::Replace) {
+        assert!(r.problems.count > 0);
+    }
+    assert_eq!(read("moi/Contrats/bail.txt"), "version 4");
+}
+
+#[test]
+#[ignore = "demande le programme restic"]
+fn a_copy_keeps_what_the_original_lost() {
+    for format in [Format::Vault, Format::Plain] {
+        let l = Lab::new();
+        l.write("moi/a.bin", &noise(300_000));
+        let first = fs::read(l.at("moi/a.bin")).unwrap();
+        let mut draft = l.draft(&[("moi", true)]);
+        draft.format = format;
+        let b = l.app.create(draft, PASSWORD, &l.recovery, "").unwrap();
+        fs::create_dir_all(l.at("autre")).unwrap();
+        l.app
+            .add_copy(&b.id, &l.at("autre"), None, "", When::Backup)
+            .unwrap();
+        l.run(&b);
+        l.write("moi/a.bin", &noise(300_001));
+        l.run(&b);
+
+        // L'ancien contenu disparaît du disque principal.
+        let data = match format {
+            Format::Vault => b.vault_path().join("data"),
+            Format::Plain => b.folder.join("Anciennes versions"),
+        };
+        let mut old = tree(&data).into_iter().filter(|(_, c)| {
+            c.as_ref()
+                .is_some_and(|c| (300_000..301_000).contains(&c.len()))
+        });
+        let (gone, _) = match format {
+            // Le paquet du premier passage est le plus ancien.
+            Format::Vault => old
+                .min_by_key(|(p, _)| fs::metadata(data.join(p)).unwrap().modified().unwrap())
+                .unwrap(),
+            Format::Plain => old.next_back().unwrap(),
+        };
+        fs::remove_file(data.join(gone)).unwrap();
+        l.write("moi/b.bin", b"nouveau");
+        l.run(&b);
+
+        let copy = l.app.get(&b.id).unwrap().copies[0].clone();
+        assert!(copy.error.is_none(), "{:?}", copy.error);
+        let vault = l.app.open_folder(&copy.folder, None, PASSWORD).unwrap();
+        let versions = vault.versions().unwrap();
+        assert_eq!(versions.len(), 3);
+        fs::create_dir_all(l.at("rendu")).unwrap();
+        vault
+            .restore(
+                &versions[2],
+                &[],
+                &Place::Folder(l.at("rendu")),
+                "x",
+                &GO,
+                &mut |_| {},
+            )
+            .unwrap();
+        let back = tree(&l.at("rendu"));
+        assert!(back.values().flatten().any(|c| *c == first), "{format:?}");
+        // L'original, lui, est signalé dès le contrôle suivant.
+        let main = l.app.known_vault(&b.id).unwrap();
+        assert!(main.check().is_err());
+    }
 }
 
 #[test]

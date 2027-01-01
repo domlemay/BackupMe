@@ -1404,16 +1404,23 @@ impl Backups {
     ) -> Result<(), Error> {
         // Une version incomplète ne remplace jamais la précédente.
         let unsure = b.options.keep == Keep::Last && run.outcome != Outcome::Success;
-        if b.options.keep != Keep::All && !unsure {
-            self.clean(b, vault, b.options.keep, cancel)?;
+        let cleaned = if b.options.keep != Keep::All && !unsure {
+            self.clean(b, vault, b.options.keep, cancel)
+        } else {
+            Ok(())
+        };
+        if cleaned == Err(Error::Cancelled) {
+            return cleaned;
         }
+        // Un ménage impossible vient souvent d'un coffre abîmé : le contrôle
+        // doit se faire quand même.
         if b.damaged || !within(&b.checked, CHECK_EVERY_DAYS) {
             self.check(b, vault, cancel)?;
         }
         if b.unreadable.is_some() || !within(&b.tried, TRY_EVERY_DAYS) {
             self.try_restoring(b, vault, cancel)?;
         }
-        Ok(())
+        cleaned
     }
 
     /// Relit une part du coffre.

@@ -347,7 +347,7 @@ On Windows, a program can lock the files it uses. Check **Back up files that are
 | --- | --- |
 | Next to the original | Nothing is replaced. If the original still exists, the copy is marked "restored" with the date |
 | In another folder | You choose the folder |
-| Replace the original | The current file is replaced, after you confirm. Files added to a folder since then stay there |
+| Replace the original | The current file is replaced, after you confirm. Files added to a folder since then stay there. If the backup is damaged and the drive has enough room, the original is kept |
 
 Every restored file is read back and verified.
 

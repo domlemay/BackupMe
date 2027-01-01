@@ -15,6 +15,7 @@ use interprocess::local_socket::{prelude::*, Listener, Stream};
 use std::{
     fs,
     io::{self, BufRead, BufReader, Read, Write},
+    panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -57,7 +58,14 @@ pub fn run() -> io::Result<()> {
         tasks: Tasks::load(&data, std::env::current_exe()?)?,
     });
     let worker = Arc::clone(&service);
-    thread::spawn(move || worker.tasks.work(&worker.job));
+    thread::spawn(move || {
+        let work = AssertUnwindSafe(|| worker.tasks.work(&worker.job));
+        // Sans cette boucle, le service répondrait encore sans plus rien
+        // sauvegarder. Le système le relance quand il s'arrête sur une erreur.
+        if catch_unwind(work).is_err() {
+            std::process::exit(1);
+        }
+    });
     serve(listener, service);
     Ok(())
 }
