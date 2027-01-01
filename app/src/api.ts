@@ -46,7 +46,7 @@ export interface Options {
   reserve: number;
   paused: boolean;
 }
-export type SupportPage = "donate" | "other";
+export type SupportPage = "payment" | "other";
 export interface Preferences {
   speed: "quiet" | "normal" | "max";
   limit: number;
@@ -340,6 +340,8 @@ export const api = {
   changeService: (action: ServiceAction) => invoke<void>("change_service", { action }),
   openDiskAccess: () => invoke<void>("open_disk_access"),
   openSupport: (page: SupportPage) => invoke<boolean>("open_support", { page }),
+  /** `false` si la page de paiement ne répond pas. */
+  openPayment: (title: string) => invoke<boolean>("open_payment", { title }),
   askedView: () => invoke<string | null>("asked_view"),
   cancelTask: (id: string) => invoke<void>("cancel_task", { id }),
   deleteVersion: (id: string, version: string, password: string) =>

@@ -393,7 +393,7 @@ const shots = [
     },
   },
   {
-    name: "don",
+    name: "soutenir",
     go: async (p) => {
       await p.locator("nav .bottom .entry").click();
       await p.locator("dialog").waitFor();
