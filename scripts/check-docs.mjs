@@ -52,6 +52,13 @@ const numbers = (files) => files.map((f) => /(\d\d)-[^/\\]+$/.exec(f)?.[1] ?? f)
 if (numbers(help.fr) !== numbers(help.en))
   errors.push(`Pages différentes : fr ${numbers(help.fr)}, en ${numbers(help.en)}`);
 
+// « Publier la version » met ce texte en ligne, tel quel.
+const version = /^version = "(.+)"/m.exec(readFileSync(join(root, "Cargo.toml"), "utf8"))[1];
+const notes = join("docs/versions", `${version}.md`);
+if (!existsSync(join(root, notes))) errors.push(`${notes} : notes de la version absentes`);
+else if (!readFileSync(join(root, notes), "utf8").includes(`BackupMe_${version}_`))
+  errors.push(`${notes} : noms de fichiers d'une autre version`);
+
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);

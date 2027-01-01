@@ -10,7 +10,7 @@ This page describes the current version of BackupMe, screen by screen. It will g
 - **Settings** controls speed and alerts, and shows whether the service is running.
 - **Help** contains the pages you are reading now. They are included in the application and can be read offline.
 - **Update** appears under **Help** only when a new version is ready.
-- **Donate**, at the bottom, explains how to support BackupMe. You never have to.
+- **Support BackupMe**, at the bottom, explains how to help the project. You never have to.
 
 The version number is at the very bottom of the menu.
 

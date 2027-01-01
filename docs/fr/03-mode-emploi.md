@@ -10,7 +10,7 @@ Cette page décrit la version actuelle de BackupMe, écran par écran. Elle gran
 - **Réglages** règle la vitesse et les alertes, et montre si le service fonctionne.
 - **Aide** contient les pages que vous lisez maintenant. Elles sont incluses dans l'application et se lisent sans connexion Internet.
 - **Mise à jour** apparaît sous **Aide** seulement quand une nouvelle version est prête.
-- **Faire un don**, en bas, explique comment soutenir BackupMe. Rien ne vous oblige à le faire.
+- **Soutenir BackupMe**, en bas, explique comment aider le projet. Rien ne vous oblige à le faire.
 
 Le numéro de version est écrit tout en bas du menu.
 

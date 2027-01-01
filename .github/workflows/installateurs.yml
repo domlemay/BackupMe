@@ -70,8 +70,14 @@ jobs:
             cp -R target/release/bundle/macos/BackupMe.app image/
             ln -s /Applications image/Applications
             version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-            hdiutil create -volname BackupMe -srcfolder image -format UDZO \
-              "installateur/BackupMe_${version}_${{ matrix.image }}.dmg"
+            # macOS inspecte parfois l'image temporaire au moment de la fermer :
+            # « Resource busy ». On recommence alors la même image.
+            for i in 1 2 3 4 5; do
+              hdiutil create -ov -volname BackupMe -srcfolder image -format UDZO \
+                "installateur/BackupMe_${version}_${{ matrix.image }}.dmg" && break
+              [ $i -lt 5 ]
+              sleep 10
+            done
           else
             cp target/release/bundle/${{ matrix.bundle }}/BackupMe*.${{ matrix.bundle == 'nsis' && 'exe' || matrix.bundle }} installateur/
           fi

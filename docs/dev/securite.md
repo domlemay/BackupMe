@@ -10,7 +10,8 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 4. **Aucun programme privilégié dans un dossier modifiable par un simple utilisateur.** L'installation copie le service et restic dans un dossier réservé aux administrateurs.
 5. **Aucune erreur cachée.** Un fichier qui n'a pas pu être lu doit être signalé, même si le reste a réussi. restic l'indique par le code de sortie 3.
 6. **Aucun nom de compte ni contenu personnel dans une réponse ouverte à tous les comptes.**
-7. **Aucun contenu externe dans la fenêtre.** Sa politique de contenu (CSP) limite les sources à l'application. L'aide est convertie à la compilation. Les seuls liens vers un site, ceux de la fenêtre **Soutenir BackupMe**, s'ouvrent dans le navigateur, et leurs adresses sont fixées dans `main.rs`. Un paiement ne se fait jamais dans l'application : elle verrait passer un numéro de carte ou un mot de passe GitHub.
+7. **Aucun contenu externe dans la fenêtre principale.** Sa politique de contenu (CSP) limite les sources à l'application. L'aide est convertie à la compilation. Les adresses des sites ouverts par l'application sont fixées dans `support.rs`, jamais reçues de la fenêtre.
+8. **Un site externe n'a aucun droit sur l'application.** Seul le paiement à Stripe s'ouvre dans une fenêtre de BackupMe, à part, nommée `support`. Ne l'ajoutez jamais à `capabilities/default.json`, et n'y injectez aucun script : l'application ne doit rien lire de ce qui s'y tape. Cette fenêtre ne garde rien une fois fermée, n'accepte que des sites chiffrés (la vérification d'une carte passe par le site de sa banque) et refuse les téléchargements. Aucune clé de Stripe ne va dans le code : le lien de paiement est public et suffit.
 
 ## Protections en place
 

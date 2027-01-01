@@ -5,11 +5,19 @@
 
   let { onclose }: { onclose: () => void } = $props();
   const s = t.support;
-  let failed = $state(false);
+  let opening = $state(false);
+  let problem = $state("");
 
-  async function open(page: SupportPage): Promise<void> {
-    failed = !(await api.openSupport(page).catch(() => false));
-    if (!failed) onclose();
+  async function pay(): Promise<void> {
+    opening = true;
+    problem = (await api.openPayment(s.window).catch(() => false)) ? "" : s.unreachable;
+    opening = false;
+    if (!problem) onclose();
+  }
+
+  async function browse(page: SupportPage): Promise<void> {
+    problem = (await api.openSupport(page).catch(() => false)) ? "" : s.failed;
+    if (!problem) onclose();
   }
 </script>
 
@@ -17,11 +25,17 @@
   <p>{s.text}</p>
   <p>{s.use}</p>
   <p>{s.how}</p>
-  {#if failed}<p class="bad" role="alert">{s.failed}</p>{/if}
+  {#if problem}<p class="bad" role="alert">{problem}</p>{/if}
   <div class="actions">
-    <button type="button" class="link" onclick={() => void open("other")}>{s.other}</button>
+    <button type="button" class="link" onclick={() => void browse("other")}>{s.other}</button>
     <button type="button" class="secondary" onclick={onclose}>{s.close}</button>
-    <!-- svelte-ignore a11y_autofocus -->
-    <button type="button" class="primary" autofocus onclick={() => void open("donate")}>{s.open}</button>
+    {#if problem}
+      <button type="button" class="primary" onclick={() => void browse("payment")}>{s.browser}</button>
+    {:else}
+      <!-- svelte-ignore a11y_autofocus -->
+      <button type="button" class="primary" autofocus disabled={opening} onclick={() => void pay()}>
+        {opening ? s.opening : s.open}
+      </button>
+    {/if}
   </div>
 </Dialog>

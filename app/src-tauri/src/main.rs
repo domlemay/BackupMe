@@ -9,6 +9,7 @@
 
 mod background;
 mod service;
+mod support;
 mod update;
 
 use backupme_core::{
@@ -44,7 +45,6 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_opener::OpenerExt;
 
 type Flag = Arc<AtomicBool>;
 
@@ -499,24 +499,6 @@ fn open_disk_access() {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum SupportPage {
-    Donate,
-    /// Page du dépôt : elle peut changer sans nouvelle version de l'application.
-    Other,
-}
-
-/// Montre une page de soutien dans le navigateur. La fenêtre ne choisit pas l'adresse.
-#[tauri::command]
-fn open_support(app: AppHandle, page: SupportPage) -> bool {
-    let address = match page {
-        SupportPage::Donate => "https://github.com/sponsors/domlemay",
-        SupportPage::Other => "https://github.com/domlemay/BackupMe/blob/main/docs/soutenir.md",
-    };
-    app.opener().open_url(address, None::<&str>).is_ok()
-}
-
 /// Écran demandé avant que la fenêtre soit prête.
 #[tauri::command]
 fn asked_view(desk: State<'_, Desk>) -> Option<String> {
@@ -904,7 +886,8 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            // La fenêtre de paiement se ferme toujours.
+            if let (WindowEvent::CloseRequested { api, .. }, "main") = (event, window.label()) {
                 if hold(&window.state::<Desk>().busy).is_some() {
                     api.prevent_close();
                     let _ = window.emit("close-asked", ());
@@ -937,7 +920,8 @@ fn main() {
             toggle_pause,
             change_service,
             open_disk_access,
-            open_support,
+            support::open_support,
+            support::open_payment,
             asked_view,
             cancel_task,
             create_backup,

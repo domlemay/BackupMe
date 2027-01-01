@@ -18,11 +18,13 @@ Oui. C'est un logiciel libre, sous licence GPL v3. Son code est public : https:/
 
 ### Comment soutenir BackupMe ?
 
-Par un don, si vous le voulez. Rien n'est réservé aux donateurs. Cliquez sur **Faire un don**, au bas du menu de gauche, puis sur **Choisir un montant**. La page de dons s'ouvre dans votre navigateur : https://github.com/sponsors/domlemay
+Par un montant libre, si vous le voulez. Aucune fonction n'est réservée à ceux qui paient. Cliquez sur **Soutenir BackupMe**, au bas du menu de gauche, puis sur **Choisir un montant**. Le paiement s'ouvre dans une fenêtre de BackupMe et se fait une seule fois, par carte, sans créer de compte.
 
-Le don se fait sur GitHub, avec un compte gratuit. BackupMe ne voit jamais votre carte. D'autres façons d'aider, sans payer : https://github.com/domlemay/BackupMe/blob/main/docs/soutenir.md
+C'est Stripe, une entreprise de paiement, qui reçoit votre carte. BackupMe n'en lit et n'en garde rien. Si la fenêtre ne s'ouvre pas, allez à cette adresse dans votre navigateur : https://buy.stripe.com/28E7sN8eKgEt0oagC8eEo00
 
-![La fenêtre Soutenir BackupMe, ouverte par le bouton Faire un don](../images/fr/don.webp)
+Pour soutenir BackupMe chaque mois ou aider sans payer : https://github.com/domlemay/BackupMe/blob/main/docs/soutenir.md
+
+![La fenêtre Soutenir BackupMe, ouverte par le bouton du même nom](../images/fr/soutenir.webp)
 
 ### Est-ce que mes fichiers sont envoyés quelque part ?
 
