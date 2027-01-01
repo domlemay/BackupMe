@@ -18,6 +18,7 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 | --- | --- |
 | Connexions réseau refusées sur le canal Windows | `platform.rs` |
 | Données lisibles seulement par le système et les administrateurs | `install.rs` |
+| Sous Windows, dossier de données préparé d'avance par un autre compte mis de côté à l'installation | `crates/account` |
 | Identité de l'appelant demandée au système, et identité du service vérifiée par la fenêtre | `crates/account` |
 | Tâches d'un autre compte invisibles et refusées | `tasks.rs` |
 | Droits retirés avant toute lecture. Sous Windows, groupe des administrateurs et privilèges retirés, même sans contrôle de compte | `crates/account`, `worker.rs` |
@@ -37,6 +38,9 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 | Mot de passe de base de données jamais demandé ni gardé | `preparation.rs` |
 | Réglages `RESTIC_*` de l'ordinateur ignorés | `restic.rs` |
 | Empreinte SHA-256 de restic vérifiée au téléchargement | `scripts/fetch-restic.mjs` |
+| Mise à jour installée seulement si sa signature répond à la clé publique de l'application. La clé privée n'est que dans les secrets GitHub et chez le responsable | `update.rs`, `publier.yml` |
+| Fichier de réglages importé : aucun secret, commandes retirées, identifiants et chemins validés, sauvegardes suspendues | `transfer.rs` |
+| Preuve publique que les installateurs viennent du code du dépôt | `publier.yml` |
 | Restrictions systemd, dont `NoNewPrivileges` | `install.rs` |
 
 ## Limites connues
@@ -50,9 +54,11 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 - Le pont SFTP reçoit la clé par une variable d'environnement, que les autres programmes de la même personne peuvent lire.
 - La clé ajoutée au serveur donne accès à tous les fichiers de ce compte par SFTP. Un compte réservé aux sauvegardes limite le risque.
 - Un client muet peut garder une connexion ouverte sous Windows, faute de délai d'attente.
+- Une seule sauvegarde se fait à la fois. Un compte peut donc retarder celles des autres, sans jamais y toucher.
+- Sur un Mac, l'application glissée dans Applications peut être remplacée par un programme de la même personne. L'installation du service, elle, en fait une copie réservée au système.
 - Les programmes ne sont pas signés. La signature est prévue à la version 1.0.
 - Un administrateur de l'ordinateur peut toujours lire ce que le service peut lire.
 
 ## Signaler une faille
 
-Le signalement privé de GitHub n'est pas encore activé sur ce dépôt. D'ici là, ouvrez un [billet](https://github.com/domlemay/BackupMe/issues) qui demande un contact privé, sans décrire la faille.
+Utilisez le [signalement privé de GitHub](https://github.com/domlemay/BackupMe/security/advisories/new). Ne décrivez jamais une faille dans un billet public. Si ce lien ne marche pas, ouvrez un billet qui demande seulement un contact privé.

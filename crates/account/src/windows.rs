@@ -16,6 +16,7 @@ use windows_sys::{
     Win32::{
         Foundation::*,
         Security::{Authentication::Identity::*, Authorization::*, Cryptography::*, *},
+        Storage::FileSystem::CreateDirectoryW,
         System::{
             Environment::*, JobObjects::*, Pipes::CreatePipe, Power::*, RemoteDesktop::*,
             Threading::*, WindowsProgramming::GetComputerNameW,
@@ -167,6 +168,101 @@ pub fn is_trusted_server(conn: &Stream) -> io::Result<bool> {
         let text = sid_text(owner);
         LocalFree(descriptor);
         Ok(system || Account(text?) == current()?)
+    }
+}
+
+/// Crée un dossier réservé au système et aux administrateurs, ou reprend le
+/// sien. Tous les comptes peuvent créer un dossier sous ProgramData : celui
+/// qu'une autre personne y aurait préparé est mis de côté, car son propriétaire
+/// pourrait toujours s'en redonner l'accès.
+pub fn private_dir(path: &Path) -> io::Result<()> {
+    let text = wide("O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
+    let name = wide(path);
+    let mut descriptor = null_mut();
+    // SAFETY: les textes vivent pendant les appels, et le descripteur est
+    // libéré après usage.
+    unsafe {
+        check(ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            null_mut(),
+        ))?;
+        let done = (|| {
+            if std::fs::symlink_metadata(path).is_ok() {
+                if is_ours(path)? {
+                    return lock_dir(&name, descriptor);
+                }
+                let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+                let aside = format!("BackupMe.refuse-{}", now.as_millis());
+                std::fs::rename(path, path.with_file_name(aside))?;
+            }
+            let attributes = SECURITY_ATTRIBUTES {
+                nLength: mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: descriptor,
+                bInheritHandle: 0,
+            };
+            check(CreateDirectoryW(name.as_ptr(), &attributes))
+        })();
+        LocalFree(descriptor);
+        done
+    }
+}
+
+/// Un vrai dossier, et non un lien, qui appartient au système ou aux
+/// administrateurs.
+fn is_ours(path: &Path) -> io::Result<bool> {
+    if !std::fs::symlink_metadata(path)?.is_dir() {
+        return Ok(false);
+    }
+    let (mut owner, mut descriptor) = (null_mut(), null_mut());
+    // SAFETY: `owner` pointe dans `descriptor`, libéré après usage.
+    unsafe {
+        let code = GetNamedSecurityInfoW(
+            wide(path).as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            &mut owner,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            &mut descriptor,
+        );
+        if code != ERROR_SUCCESS {
+            return Err(io::Error::from_raw_os_error(code as i32));
+        }
+        let ours = IsWellKnownSid(owner, WinLocalSystemSid) != 0
+            || IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0;
+        LocalFree(descriptor);
+        Ok(ours)
+    }
+}
+
+/// Remplace toutes les permissions d'un dossier par celles de `descriptor`.
+///
+/// # Safety
+/// `name` finit par un zéro, et `descriptor` est valide.
+unsafe fn lock_dir(name: &[u16], descriptor: PSECURITY_DESCRIPTOR) -> io::Result<()> {
+    let (mut present, mut acl, mut defaulted) = (0, null_mut(), 0);
+    check(GetSecurityDescriptorDacl(
+        descriptor,
+        &mut present,
+        &mut acl,
+        &mut defaulted,
+    ))?;
+    let code = SetNamedSecurityInfoW(
+        name.as_ptr().cast_mut(),
+        SE_FILE_OBJECT,
+        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+        null_mut(),
+        null_mut(),
+        acl,
+        null_mut(),
+    );
+    if code == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(code as i32))
     }
 }
 

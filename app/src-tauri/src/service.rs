@@ -80,6 +80,15 @@ pub fn outdated() -> bool {
     link().0 == Link::Outdated
 }
 
+/// Le service fait une sauvegarde, ou va en commencer une.
+pub fn is_working() -> bool {
+    ask(Command::Tasks).is_ok_and(|l| {
+        l.tasks
+            .iter()
+            .any(|t| matches!(t.state, TaskState::Running { .. } | TaskState::Queued))
+    })
+}
+
 /// Horaire à confier : une sauvegarde suspendue reste lançable à la main.
 fn wanted(b: &Backup) -> Schedule {
     if b.options.paused {

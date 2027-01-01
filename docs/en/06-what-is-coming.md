@@ -16,8 +16,8 @@
 | 3. Automatic and monitored | Schedule, alerts, disk space and old versions. Done |
 | 4. Every destination | USB, NAS, cloud, servers, extra copies and the monthly full copy. Done |
 | 5. Readable copies | Copies that open without BackupMe. Done |
-| 6. Databases and virtual machines | MySQL, PostgreSQL, VirtualBox and your own commands. Done, this is the current version |
-| 7. Public beta | Installers for Windows, macOS and Linux |
+| 6. Databases and virtual machines | MySQL, PostgreSQL, VirtualBox and your own commands. Done |
+| 7. Public beta | Installers for Windows, macOS and Linux, and updates. This is the current version |
 | 8. Version 1.0 | Signed applications, recognized by Windows and macOS |
 
 No date is promised. Each step is tested before moving on to the next.

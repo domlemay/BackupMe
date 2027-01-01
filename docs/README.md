@@ -2,11 +2,11 @@
 
 *English users: go to the [quick start](en/01-quick-start.md).*
 
-BackupMe est en construction. La documentation décrit la version actuelle. Ce qui est seulement prévu se trouve dans une page à part.
+BackupMe est en bêta. La documentation décrit la version actuelle. Ce qui est seulement prévu se trouve dans une page à part.
 
 ## Utiliser BackupMe
 
-Ces pages ne demandent aucune connaissance en programmation, sauf l'installation tant qu'il n'y a pas d'installateur. Elles sont aussi dans l'application, sous **Aide**.
+Ces pages ne demandent aucune connaissance en programmation. Elles sont aussi dans l'application, sous **Aide**.
 
 | Vous voulez | Français | English |
 | --- | --- | --- |
@@ -26,4 +26,5 @@ Ces pages ne demandent aucune connaissance en programmation, sauf l'installation
 | Comprendre l'organisation du code et les choix faits | [Architecture](dev/architecture.md) |
 | Parler au service ou ajouter une commande | [Protocole du service](dev/protocole.md) |
 | Connaître les règles de sécurité et les limites actuelles | [Sécurité](dev/securite.md) |
+| Préparer et publier une version | [Publier](dev/publier.md) |
 | Modifier la documentation ou l'aide de l'application | [Documentation](dev/documentation.md) |

@@ -144,7 +144,8 @@ Pour noter une nouvelle action, ajoutez-la à `Action`, passez par `Backups::not
 
 | | Windows | macOS | Linux |
 | --- | --- | --- | --- |
-| Programmes | `C:\Program Files\BackupMe` | `/Library/Application Support/BackupMe/bin` | `/usr/local/lib/backupme` |
+| Service et restic | `C:\Program Files\BackupMe\service` | `/Library/Application Support/BackupMe/bin` | `/usr/local/lib/backupme` |
+| Application | `C:\Program Files\BackupMe` | `/Applications/BackupMe.app` | `/usr/bin` |
 | Données | `C:\ProgramData\BackupMe` | `/Library/Application Support/BackupMe/data` | `/var/lib/backupme` |
 | Déclaration | Service `BackupMe` | `/Library/LaunchDaemons/app.backupme.service.plist` | `/etc/systemd/system/backupme.service` |
 | Compte | LocalSystem | root | root |

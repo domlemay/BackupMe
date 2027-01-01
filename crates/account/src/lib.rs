@@ -55,6 +55,9 @@ pub use system::{
     unprotect,
 };
 
+#[cfg(windows)]
+pub use system::private_dir;
+
 fn other(message: impl Into<String>) -> io::Error {
     io::Error::other(message.into())
 }
@@ -68,6 +71,33 @@ mod tests {
         let sealed = protect(b"cle").unwrap();
         assert_eq!(unprotect(&sealed).unwrap(), b"cle");
         assert_eq!(sealed.windows(3).any(|w| w == b"cle"), cfg!(unix));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "demande un administrateur"]
+    fn a_folder_prepared_by_someone_else_is_set_aside() {
+        use std::{fs, process::Command};
+        let base = std::env::temp_dir().join(format!("backupme-dossier-{}", std::process::id()));
+        fs::create_dir_all(&base).unwrap();
+        let dir = base.join("BackupMe");
+        private_dir(&dir).unwrap();
+        fs::write(dir.join("taches.json"), "a nous").unwrap();
+        // Le sien est gardé, avec son contenu.
+        private_dir(&dir).unwrap();
+        assert!(dir.join("taches.json").exists());
+
+        let me = format!("*{}", current().unwrap().0);
+        let given = Command::new("icacls")
+            .arg(&dir)
+            .args(["/setowner", &me])
+            .status()
+            .unwrap();
+        assert!(given.success());
+        private_dir(&dir).unwrap();
+        assert!(!dir.join("taches.json").exists());
+        assert_eq!(fs::read_dir(&base).unwrap().count(), 2);
+        fs::remove_dir_all(&base).unwrap();
     }
 
     /// Lance un programme pour soi-même, sans droit particulier.

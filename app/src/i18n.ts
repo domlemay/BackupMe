@@ -226,6 +226,39 @@ const fr = {
     openHelp:
       "Vos sauvegardes tournent alors avec tous les droits de votre compte d’administrateur. Windows demandera votre accord. Un compte ordinaire ne peut pas s’en servir.",
   },
+  update: {
+    title: "Mises à jour",
+    current: (v: string) => `Vous avez la version ${v}.`,
+    found: (v: string) => `La version ${v} de BackupMe est prête`,
+    help: "BackupMe vérifie sa signature avant de l’installer, puis se rouvre. Votre ordinateur peut demander l’accord d’un administrateur.",
+    install: "Installer",
+    working: (p: string) => `Téléchargement, ${p}`,
+    installing: "Installation…",
+    check: "Chercher maintenant",
+    checking: "Recherche…",
+    none: "Vous avez la dernière version.",
+    auto: "Chercher une fois par jour",
+    autoHelp: "BackupMe demande à GitHub le numéro de la dernière version. Rien d’autre n’est envoyé.",
+    impossible: "Cette copie de BackupMe ne peut pas se mettre à jour seule. Téléchargez la dernière version sur GitHub.",
+  },
+  transfer: {
+    title: "Changer d’ordinateur",
+    help: "Le fichier contient vos choix : fichiers à sauvegarder, endroits, horaires et réglages. Il ne contient aucun mot de passe, mais il montre les noms de vos dossiers et de vos serveurs. N’importez que votre propre fichier.",
+    export: "Exporter les réglages",
+    import: "Importer des réglages",
+    file: "Réglages BackupMe.json",
+    saved: "Réglages enregistrés.",
+    added: (n: number, names: string) =>
+      n === 1 ? `Ajoutée et suspendue : ${names}` : `Ajoutées et suspendues : ${names}`,
+    next: "Pour chacune, ouvrez Détails, vérifiez les fichiers et l’endroit, reprenez la sauvegarde, puis lancez-la une fois.",
+    known: (names: string) => `Déjà dans la liste : ${names}`,
+    refused: (names: string) => `Faites pour un autre système, ou illisibles : ${names}`,
+    commands: (n: number) =>
+      n === 1
+        ? "Une commande a été laissée de côté par prudence. Ajoutez-la de nouveau si vous la connaissez."
+        : `${n} commandes ont été laissées de côté par prudence. Ajoutez-les de nouveau si vous les connaissez.`,
+    nothing: "Ce fichier ne contient aucune sauvegarde.",
+  },
   service: {
     missing: "Les sauvegardes automatiques sont arrêtées",
     missingHelp:
@@ -419,6 +452,7 @@ const fr = {
     keychain_missing: "Le trousseau de cet ordinateur n’est pas disponible. Il est requis pour garder l’accès au serveur.",
     too_many_rights: "Cette sauvegarde lance des programmes et ne peut pas avoir les droits d’administrateur.",
     service_outdated: "Mettez d’abord le service à jour, dans Réglages.",
+    invalid_settings: "Ce fichier n’est pas un export des réglages de BackupMe.",
     preparation: {
       program_missing: (step: string, name: string) => `${step} : le programme ${name} est introuvable sur cet ordinateur.`,
       failed: (step: string, detail: string) => `${step} : ${detail}`,
@@ -545,6 +579,8 @@ const fr = {
       resume: "Sauvegarde reprise",
       remove: "Sauvegarde retirée",
       preferences: "Réglages modifiés",
+      export_settings: "Réglages exportés",
+      import_settings: "Réglages importés",
       pause_all: "Pause d’une heure",
       resume_all: "Fin de la pause",
       install_service: "Installation du service",
@@ -839,6 +875,38 @@ const en: typeof fr = {
     openHelp:
       "Your backups then run with all the rights of your administrator account. Windows will ask for your approval. A standard account cannot use this.",
   },
+  update: {
+    title: "Updates",
+    current: (v: string) => `You have version ${v}.`,
+    found: (v: string) => `BackupMe version ${v} is ready`,
+    help: "BackupMe checks its signature before installing it, then opens again. Your computer may ask for an administrator’s approval.",
+    install: "Install",
+    working: (p: string) => `Downloading, ${p}`,
+    installing: "Installing…",
+    check: "Check now",
+    checking: "Checking…",
+    none: "You have the latest version.",
+    auto: "Check once a day",
+    autoHelp: "BackupMe asks GitHub for the latest version number. Nothing else is sent.",
+    impossible: "This copy of BackupMe cannot update itself. Download the latest version from GitHub.",
+  },
+  transfer: {
+    title: "Change computers",
+    help: "The file holds your choices: files to back up, places, schedules and settings. It holds no password, but it shows the names of your folders and servers. Only import your own file.",
+    export: "Export settings",
+    import: "Import settings",
+    file: "BackupMe settings.json",
+    saved: "Settings saved.",
+    added: (_n: number, names: string) => `Added and paused: ${names}`,
+    next: "For each one, open Details, check the files and the place, resume the backup, then run it once.",
+    known: (names: string) => `Already in the list: ${names}`,
+    refused: (names: string) => `Made for another system, or unreadable: ${names}`,
+    commands: (n: number) =>
+      n === 1
+        ? "One command was left out to be safe. Add it again if you know it."
+        : `${n} commands were left out to be safe. Add them again if you know them.`,
+    nothing: "This file holds no backup.",
+  },
   service: {
     missing: "Automatic backups are stopped",
     missingHelp: "The BackupMe service must be installed once. Your computer will ask for an administrator’s approval.",
@@ -1026,6 +1094,7 @@ const en: typeof fr = {
     keychain_missing: "This computer’s keychain is not available. It is needed to keep access to the server.",
     too_many_rights: "This backup starts programs and cannot have administrator rights.",
     service_outdated: "Update the service first, in Settings.",
+    invalid_settings: "This file is not an export of BackupMe’s settings.",
     preparation: {
       program_missing: (step, name) => `${step}: the program ${name} cannot be found on this computer.`,
       failed: (step, detail) => `${step}: ${detail}`,
@@ -1152,6 +1221,8 @@ const en: typeof fr = {
       resume: "Backup resumed",
       remove: "Backup removed",
       preferences: "Settings changed",
+      export_settings: "Settings exported",
+      import_settings: "Settings imported",
       pause_all: "One-hour pause",
       resume_all: "End of the pause",
       install_service: "Service installed",

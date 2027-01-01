@@ -319,6 +319,25 @@ If the computer is lost or broken, install BackupMe on another one, then plug in
 
 If the backup is on a server, choose **Open a backup on a server…** instead and connect with the server password.
 
+### Get your settings back on a new computer
+
+To continue the same backups after changing computers or reinstalling, take your settings along too.
+
+1. On the old computer, open **Settings**. Under **Change computers**, click **Export settings** and put the file on a USB key.
+2. On the new one, install BackupMe, then click **Import settings** and choose that file.
+3. For each backup, open **Details** and check the files and the place. They are no longer right if your user name or the drive letter changed: create a new backup instead.
+4. Click **Resume**, then run the backup once. BackupMe asks for the vault password. For a server, click **Reconnect** first.
+
+The file holds no password and none of your files. It does show the names of your folders and servers. Backups arrive paused, and your commands are not carried over: add them again. Never import someone else's file: your backups could go to them.
+
+Then remove BackupMe from the old computer. Two computers must not use the same backup at the same time.
+
+## Update BackupMe
+
+Once a day, BackupMe asks GitHub for the latest version number. When there is a new one, **My backups** and **Settings** show it. Click **Install**: BackupMe checks the file's signature, installs it, then opens again. It refuses during a backup.
+
+In **Settings**, under **Updates**, you can check right away or stop the automatic check.
+
 ## Is the service running?
 
 The service runs the backups, with the rights of the person who created them. Without it you can still back up by hand, but nothing happens on its own.

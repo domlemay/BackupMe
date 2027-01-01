@@ -1,80 +1,47 @@
 # Installation
 
-> **There is no installer to download yet.** A regular installer is planned for the public beta. Until then, the application must be built from its code with the steps below. If you are not comfortable with a terminal, ask for help or wait for the beta.
+> **BackupMe is in beta.** Also keep your current backup method until version 1.0.
 
-## Target systems
+Download the latest version from GitHub: https://github.com/domlemay/BackupMe/releases/latest
 
-| System | Versions | Note |
-| --- | --- | --- |
-| Windows | 10 and 11, 64-bit Intel or AMD processor | Windows on ARM is not supported |
-| macOS | The three latest versions, Apple Silicon or Intel | One permission must be granted by hand |
-| Linux | Ubuntu and Debian, 64-bit Intel, AMD or ARM | Requires systemd and WebKitGTK 4.1 |
+| Your computer | File to take, under **Assets** |
+| --- | --- |
+| Windows 10 or 11, 64-bit Intel or AMD | `BackupMe_…_x64-setup.exe` |
+| Mac with an Apple chip | `BackupMe_…_aarch64.dmg` |
+| Mac with an Intel processor | `BackupMe_…_x64.dmg` |
+| Ubuntu or Debian, 64-bit Intel or AMD | `BackupMe_…_amd64.deb` |
+| Ubuntu or Debian, 64-bit ARM | `BackupMe_…_arm64.deb` |
 
-You need an administrator account to install the service, and an Internet connection during installation.
+On a Mac, the Apple menu, then **About This Mac**, shows the chip or processor. You need macOS 13 or later, Ubuntu 22.04 or later, or Debian 12 or later. Windows on ARM is not supported.
+
+An administrator of the computer must approve during installation.
+
+## Why a warning appears
+
+Windows and macOS recognize applications whose author paid for a signature. BackupMe's is planned for version 1.0. Until then, a warning is normal. Only download BackupMe from the address above.
 
 ## Windows
 
-### 1. Install the tools
+1. Open the downloaded file.
+2. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
+3. Accept the Windows prompt, then follow the screens.
+4. Open BackupMe from the Start menu.
 
-- [Git](https://git-scm.com/downloads)
-- [Node.js 22](https://nodejs.org/en/download)
-- [Rust](https://rustup.rs), with the default "MSVC" version
-- [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), with "Desktop development with C++" checked
-
-### 2. Build the application
-
-In PowerShell:
-
-```powershell
-git clone https://github.com/domlemay/BackupMe.git
-cd BackupMe
-node scripts/fetch-restic.mjs
-node scripts/prepare-service.mjs
-cd app
-npm.cmd ci
-npx.cmd tauri build --no-bundle
-```
-
-### 3. Open the window and install the service
-
-1. Double-click `target\release\backupme-app.exe`.
-2. In **Settings**, click **Install the service**, then accept the Windows prompt.
-3. At the bottom of the page, check that **The service is running** appears.
-
-![The Service status box, showing that the service is running](../images/en/service.webp)
+The service is installed at the same time. If you had a test version of BackupMe from before the beta, remove it first in **Settings**, **Apps**. Your backups stay in the list.
 
 ## macOS
 
-### 1. Install the tools
+### 1. Install the application
 
-- Apple's tools, in Terminal: `xcode-select --install`
-- [Node.js 22](https://nodejs.org/en/download)
-- [Rust](https://rustup.rs)
+1. Open the downloaded file, then drag BackupMe to **Applications**.
+2. Open BackupMe. macOS refuses the first time: click **Done**, not **Move to Trash**.
+3. Open **System Settings**, then **Privacy & Security**. At the bottom of the page, next to BackupMe, click **Open Anyway** and enter your password.
 
-### 2. Build the application
+### 2. Install the service
 
-In Terminal:
+In BackupMe, open **Settings** and click **Install the service**, then enter your Mac password.
 
-```sh
-git clone https://github.com/domlemay/BackupMe.git
-cd BackupMe
-node scripts/fetch-restic.mjs
-node scripts/prepare-service.mjs
-cd app
-npm ci
-npx tauri build --no-bundle
-cd ..
-```
-
-### 3. Open the window and install the service
-
-```sh
-./target/release/backupme-app
-```
-
-In **Settings**, click **Install the service**, then enter your Mac password. **The service is running** should appear at the bottom of the page.
-
-### 4. Allow access to your folders
+### 3. Allow access to your folders
 
 macOS protects your personal folders from every program, even a backup service. Without this permission, the service cannot read Desktop, Documents, Downloads, Mail, iCloud Drive or most external drives.
 
@@ -101,63 +68,52 @@ Full access lets the service read every file on the Mac. You can remove it in th
 
 ## Linux (Ubuntu and Debian)
 
-### 1. Install the tools
+In a terminal, in the download folder:
 
 ```sh
-sudo apt update
-sudo apt install git build-essential curl wget file bzip2 libwebkit2gtk-4.1-dev \
-  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+sudo apt install ./BackupMe_*.deb
 ```
 
-Add [Node.js 22](https://nodejs.org/en/download) and [Rust](https://rustup.rs).
+Then open BackupMe from the list of applications. The service is installed at the same time. It needs systemd, present on a normal Ubuntu or Debian installation.
 
-### 2. Build the application
+## Check the installation
 
-```sh
-git clone https://github.com/domlemay/BackupMe.git
-cd BackupMe
-node scripts/fetch-restic.mjs
-node scripts/prepare-service.mjs
-cd app
-npm ci
-npx tauri build --no-bundle
-cd ..
-```
+In **Settings**, at the bottom of the page, **The service is running** should appear. Then click **Run the test**.
 
-### 3. Open the window and install the service
-
-```sh
-./target/release/backupme-app
-```
-
-In **Settings**, click **Install the service**, then enter an administrator's password. **The service is running** should appear at the bottom of the page.
+![The Service status box, showing that the service is running](../images/en/service.webp)
 
 ## Update
 
-1. Quit BackupMe with the icon near the clock, then **Quit**.
-2. In the `BackupMe` folder, run `git pull`.
-3. Repeat the "Build the application" steps, without the `git clone` line.
-4. Reopen the window. If it shows **The service needs an update**, click **Update the service**.
+When a new version is ready, BackupMe shows it in **My backups** and in **Settings**. Click **Install**. BackupMe checks that the file really comes from its authors, installs it, then opens again. Your backups and settings stay.
 
-You do not need to remove the old service first.
+On a Mac, then click **Update the service** if BackupMe asks, and look at **Access to your folders** again.
+
+You can also download the new version and install it over the old one.
 
 ## Uninstall
 
-In **Settings**, click **Remove the service**, then quit BackupMe. Your vaults stay on their drives.
+Your backups stay where they are, on their drives or servers. Keep their passwords or recovery keys.
 
-You can also use a terminal, in the `BackupMe` folder:
-
-| System | Command |
+| System | How |
 | --- | --- |
-| Windows, administrator PowerShell | `.\target\release\backupme-service.exe uninstall` |
-| macOS and Linux | `sudo target/release/backupme-service uninstall` |
+| Windows | **Settings**, **Apps**, **BackupMe**, **Uninstall** |
+| macOS | In BackupMe's **Settings**, click **Remove the service**. Quit BackupMe, then move it to the Trash |
+| Linux | `sudo apt remove backup-me`, or `sudo apt purge backup-me` to also delete the service data |
 
-This command removes the service and the restic engine. It leaves the service data, which you can then delete:
+What is left, and that you can delete:
 
-| System | What is left |
-| --- | --- |
-| Windows | `C:\ProgramData\BackupMe` |
-| macOS | `/Library/Application Support/BackupMe/data`, `/Library/Logs/BackupMe.log` and the permission in System Settings |
-| Linux | `/var/lib/backupme` |
+| System | Service data | Your settings |
+| --- | --- | --- |
+| Windows | `C:\ProgramData\BackupMe` | `%LOCALAPPDATA%\app.backupme.desktop` |
+| macOS | `/Library/Application Support/BackupMe`, `/Library/Logs/BackupMe.log` and the permission in System Settings | `~/Library/Application Support/app.backupme.desktop` |
+| Linux | `/var/lib/backupme` | `~/.local/share/app.backupme.desktop` |
 
-You can also delete the `BackupMe` folder that holds the code.
+## Check the download
+
+This step is optional. The `SHA256SUMS.txt` file, next to the installers, gives the fingerprint of each one. GitHub also keeps proof that the file was built from the public code:
+
+```sh
+gh attestation verify BackupMe_* --repo domlemay/BackupMe
+```
+
+To build the application yourself, follow the developer page, in French: https://github.com/domlemay/BackupMe/blob/main/docs/dev/environnement.md

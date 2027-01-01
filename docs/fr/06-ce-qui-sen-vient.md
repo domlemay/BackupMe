@@ -16,8 +16,8 @@
 | 3. Automatique et surveillé | L'horaire, les alertes, l'espace disque et les anciennes versions. Terminé |
 | 4. Toutes les destinations | USB, NAS, cloud, serveurs, copies supplémentaires et copie complète du mois. Terminé |
 | 5. Copies lisibles | Des copies qui s'ouvrent sans BackupMe. Terminé |
-| 6. Bases de données et machines virtuelles | MySQL, PostgreSQL, VirtualBox et vos propres commandes. Terminé, c'est la version actuelle |
-| 7. Bêta publique | Des installateurs pour Windows, macOS et Linux |
+| 6. Bases de données et machines virtuelles | MySQL, PostgreSQL, VirtualBox et vos propres commandes. Terminé |
+| 7. Bêta publique | Des installateurs pour Windows, macOS et Linux, et les mises à jour. C'est la version actuelle |
 | 8. Version 1.0 | Des applications signées, reconnues par Windows et macOS |
 
 Aucune date n'est promise. Chaque étape est essayée avant de passer à la suivante.

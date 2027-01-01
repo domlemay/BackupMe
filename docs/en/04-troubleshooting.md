@@ -100,7 +100,7 @@ BackupMe keeps a key in the system keychain so it does not ask for the password 
 
 ## restic engine: Not found
 
-The restic program is missing next to the service. In **Settings**, click **Remove the service**, then **Install the service**. If the message comes back, repeat the "Build the application" steps of the [Installation](02-installation.md) page.
+The restic program is missing next to the service. In **Settings**, click **Remove the service**, then **Install the service**. If the message comes back, download BackupMe again and install it over the old one. See [Installation](02-installation.md).
 
 An antivirus may also have quarantined restic. Check its history.
 
@@ -121,7 +121,14 @@ If the message says a check is already running (« une vérification est déjà 
 ## The window is empty or does not open
 
 - **Windows**: the window needs Microsoft Edge WebView2, normally already present. Install Windows updates, then try again.
-- **Linux**: the WebKitGTK 4.1 package is required. Repeat the first step of the [Installation](02-installation.md) page.
+- **Linux**: install BackupMe with `apt`, as on the [Installation](02-installation.md) page. It adds what is missing, including WebKitGTK 4.1.
+
+## The update does not install
+
+1. Check your Internet connection and wait for running backups to finish, then try again.
+2. If the error comes back, download the new version and install it over the old one. See [Installation](02-installation.md).
+
+BackupMe refuses a file whose signature is not the right one. The version in place keeps working.
 
 ## Find the log
 
@@ -135,7 +142,7 @@ The log holds the service's technical messages.
 
 ## Ask for help
 
-Open an issue on GitHub: https://github.com/domlemay/BackupMe/issues
+Open an issue on GitHub: https://github.com/domlemay/BackupMe/issues/new/choose
 
 Include:
 

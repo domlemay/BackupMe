@@ -57,6 +57,8 @@ pub struct Preferences {
     /// Lancer l'icône à l'ouverture de session. Le service, lui, part toujours
     /// avec l'ordinateur.
     pub start_with_session: bool,
+    /// Demander une fois par jour à GitHub s'il existe une nouvelle version.
+    pub check_updates: bool,
     /// Pause demandée depuis le menu près de l'horloge.
     pub paused_until: Option<jiff::Timestamp>,
 }
@@ -72,6 +74,7 @@ impl Default for Preferences {
             notify_success: false,
             stay_active: true,
             start_with_session: true,
+            check_updates: true,
             paused_until: None,
         }
     }

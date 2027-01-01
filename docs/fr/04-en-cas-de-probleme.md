@@ -100,7 +100,7 @@ BackupMe garde une clé dans le trousseau du système pour ne pas redemander le 
 
 ## Moteur restic : Introuvable
 
-Le programme restic manque à côté du service. Dans **Réglages**, cliquez sur **Retirer le service**, puis sur **Installer le service**. Si le message revient, refaites les étapes « Fabriquer l'application » de la page [Installation](02-installation.md).
+Le programme restic manque à côté du service. Dans **Réglages**, cliquez sur **Retirer le service**, puis sur **Installer le service**. Si le message revient, téléchargez BackupMe de nouveau et installez-le par-dessus. Voyez [Installation](02-installation.md).
 
 Un antivirus peut aussi avoir mis restic en quarantaine. Regardez dans son historique.
 
@@ -121,7 +121,14 @@ Si vous lisez « une vérification est déjà en cours », attendez quelques sec
 ## La fenêtre est vide ou ne s'ouvre pas
 
 - **Windows** : la fenêtre a besoin de Microsoft Edge WebView2, normalement déjà présent. Faites les mises à jour de Windows, puis réessayez.
-- **Linux** : le paquet WebKitGTK 4.1 est requis. Refaites la première étape de la page [Installation](02-installation.md).
+- **Linux** : installez BackupMe avec `apt`, comme dans la page [Installation](02-installation.md). Il ajoute ce qui manque, dont WebKitGTK 4.1.
+
+## La mise à jour ne s'installe pas
+
+1. Vérifiez votre connexion Internet et attendez la fin des sauvegardes en cours, puis réessayez.
+2. Si l'erreur revient, téléchargez la nouvelle version et installez-la par-dessus. Voyez [Installation](02-installation.md).
+
+BackupMe refuse un fichier dont la signature n'est pas la bonne. La version en place continue de fonctionner.
 
 ## Trouver le journal
 
@@ -135,7 +142,7 @@ Le journal contient les messages techniques du service.
 
 ## Demander de l'aide
 
-Ouvrez un billet sur GitHub : https://github.com/domlemay/BackupMe/issues
+Ouvrez un billet sur GitHub : https://github.com/domlemay/BackupMe/issues/new/choose
 
 Indiquez :
 

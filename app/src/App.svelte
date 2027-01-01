@@ -3,6 +3,7 @@
   import { api, type Backup } from "./api";
   import { all, refresh } from "./overview.svelte";
   import { run, runs } from "./runs.svelte";
+  import { daily } from "./update.svelte";
   import AskPassword from "./parts/AskPassword.svelte";
   import { t } from "./i18n";
   import Dialog from "./parts/Dialog.svelte";
@@ -31,6 +32,11 @@
   const detail = $derived(all.now?.backups.find((b) => b.id === detailId));
   const asked = $derived(all.now?.backups.find((b) => b.id === runs.asking));
   let closing = $state(false);
+
+  // `all.now` est relu souvent.
+  $effect(() => {
+    if (all.now) daily();
+  });
 
   void listen("close-asked", () => (closing = true));
 

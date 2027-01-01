@@ -2,7 +2,7 @@
 
 This guide is for everyone. You do not need to know how to code to use the BackupMe window.
 
-> **Important: BackupMe is still being built.** This version backs up your real files on the schedule you choose, and restores them. Also keep your current backup method until version 1.0.
+> **Important: BackupMe is in beta.** This version backs up your real files on the schedule you choose, and restores them. Also keep your current backup method until version 1.0.
 
 ## What BackupMe does
 
@@ -12,7 +12,7 @@ BackupMe copies your important files and folders to another place, in an encrypt
 
 ## In 5 steps
 
-1. **Install BackupMe.** Follow the [Installation](02-installation.md) page for your system. There is no public installer yet: for now, this step needs someone comfortable with a terminal.
+1. **Install BackupMe.** Follow the [Installation](02-installation.md) page for your system. A warning from Windows or macOS is normal during the beta.
 2. **Plug in an external drive.** A backup kept on the same drive as your files is lost with them.
 3. **Create the backup.** Click **New backup**, check your folders, choose the drive, the format, then the schedule. The encrypted vault, offered first, asks for a password.
 4. **Store the vault's recovery key** somewhere other than the computer. Without the password or the key, nobody can recover your files.

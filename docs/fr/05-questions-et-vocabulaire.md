@@ -18,7 +18,7 @@ Oui. C'est un logiciel libre, sous licence GPL v3. Son code est public : https:/
 
 ### Est-ce que mes fichiers sont envoyés quelque part ?
 
-Seulement aux endroits que vous choisissez, comme un cloud ou un serveur. BackupMe n'envoie rien d'autre et ne recueille aucune donnée sur vous.
+Seulement aux endroits que vous choisissez, comme un cloud ou un serveur. BackupMe ne recueille aucune donnée sur vous. Une fois par jour, il demande à GitHub le numéro de la dernière version. Vous pouvez arrêter cette recherche dans **Réglages**.
 
 ### Est-ce que BackupMe ralentit l'ordinateur ?
 

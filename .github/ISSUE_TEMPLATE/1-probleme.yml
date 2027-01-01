@@ -1,0 +1,42 @@
+name: Signaler un problème
+description: Quelque chose ne marche pas dans BackupMe.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Ce billet est public. N’y mettez ni mot de passe, ni clé de récupération, ni nom de dossier ou de fichier personnel."
+  - type: textarea
+    id: what
+    attributes:
+      label: "Que s’est-il passé ? Copiez le message exact, s’il y en a un."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Comment y arriver, geste par geste ?"
+  - type: dropdown
+    id: system
+    attributes:
+      label: Votre système
+      options: [Windows 11, Windows 10, macOS (Apple), macOS (Intel), Ubuntu, Debian, Autre / Other]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Version de BackupMe, dans Réglages"
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: "Où va la sauvegarde ?"
+      placeholder: "Disque externe, NAS, OneDrive, serveur…"
+  - type: checkboxes
+    id: private
+    attributes:
+      label: " "
+      options:
+        - label: J’ai retiré les mots de passe et les renseignements personnels.
+          required: true
