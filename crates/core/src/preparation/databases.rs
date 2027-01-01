@@ -242,10 +242,14 @@ impl Preparation {
         }
         let said = self.program(&["mongodump"], &args, limit, cancel)?;
         // Une base absente donne un fichier presque vide, sans erreur.
-        if said.contains(&format!("done dumping {}.", d.database)) {
+        if said.contains("done dumping") {
             self.filled(to)
         } else {
-            Err(failed(&self.label(), Reason::Failed, "base introuvable"))
+            let detail = format!(
+                "base introuvable ou vide. {}",
+                super::tail(said.trim(), 200)
+            );
+            Err(failed(&self.label(), Reason::Failed, detail))
         }
     }
 
