@@ -166,11 +166,12 @@ pub fn default_binary() -> PathBuf {
 
 /// restic rangé à côté de l'exécutable, sans tenir compte de l'environnement :
 /// une personne ne doit pas pouvoir le remplacer dans un travail du service.
+/// Son nom évite celui du paquet restic de Debian, rangé au même endroit.
 pub fn bundled_binary() -> PathBuf {
     let file = if cfg!(windows) {
-        "restic.exe"
+        "backupme-restic.exe"
     } else {
-        "restic"
+        "backupme-restic"
     };
     std::env::current_exe()
         .ok()

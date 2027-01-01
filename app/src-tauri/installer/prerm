@@ -1,0 +1,6 @@
+#!/bin/sh
+# Retire le service avec l'application, mais pas pendant une mise à jour.
+set -e
+if [ "$1" = remove ] && [ -f /etc/systemd/system/backupme.service ]; then
+  /usr/bin/backupme-service uninstall || true
+fi

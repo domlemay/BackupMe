@@ -1,0 +1,47 @@
+# Une étiquette « v1.2.3 » prépare une publication en brouillon. Une personne la
+# relit et la publie elle-même sur GitHub.
+name: Publier
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+  installers:
+    name: Installateurs
+    needs: version
+    uses: ./.github/workflows/installateurs.yml
+  draft:
+    name: Brouillon
+    needs: installers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: installateur-*
+          path: installateurs
+          merge-multiple: true
+      - run: sha256sum BackupMe* | tee SHA256SUMS.txt
+        working-directory: installateurs
+      # Preuve publique que ces fichiers viennent de ce code.
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: installateurs/BackupMe*
+      - run: |
+          gh release create "$GITHUB_REF_NAME" installateurs/* --repo "$GITHUB_REPOSITORY" \
+            --draft --prerelease --title "BackupMe ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

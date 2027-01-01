@@ -20,9 +20,15 @@ const LABEL: &str = "app.backupme.service";
 fn install_dir() -> PathBuf {
     if cfg!(windows) {
         PathBuf::from(
-            std::env::var_os("ProgramFiles").unwrap_or_else(|| "C:\\Program Files".into()),
+            // Lancé par un installateur de 32 bits, `ProgramFiles` désigne un
+            // autre dossier.
+            std::env::var_os("ProgramW6432")
+                .or_else(|| std::env::var_os("ProgramFiles"))
+                .unwrap_or_else(|| "C:\\Program Files".into()),
         )
+        // À part de la fenêtre, installée juste au-dessus.
         .join("BackupMe")
+        .join("service")
     } else if cfg!(target_os = "macos") {
         "/Library/Application Support/BackupMe/bin".into()
     } else {
@@ -40,7 +46,10 @@ fn copy_programs() -> Result<PathBuf> {
     fs::create_dir_all(&dir)?;
     let service = dir.join(exe("backupme-service"));
     replace(&std::env::current_exe()?, &service)?;
-    replace(&restic::default_binary(), &dir.join(exe("restic")))?;
+    replace(&restic::default_binary(), &dir.join(exe("backupme-restic")))?;
+    // Ancien nom, jusqu'à la version 0.7.
+    let old = if cfg!(windows) { dir.join("..") } else { dir };
+    let _ = fs::remove_file(old.join(exe("restic")));
     Ok(service)
 }
 
