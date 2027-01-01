@@ -260,6 +260,8 @@ button.fold { cursor: pointer; }
 }
 .box.filled { border-color: var(--teal); background: var(--teal); }
 .pick:disabled .box { opacity: 0.6; }
+.found { padding: 8px 0; }
+.found .name { display: grid; gap: 2px; white-space: normal; overflow-wrap: anywhere; }
 .kind { display: flex; color: var(--teal); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name.top { font-weight: 600; }

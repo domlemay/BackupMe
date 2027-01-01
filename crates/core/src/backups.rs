@@ -45,6 +45,8 @@ pub const MIN_VERSIONS: usize = 5;
 /// Le contrôle hebdomadaire relit une part du coffre : tout est relu en 12 semaines.
 const CHECK_PARTS: u32 = 12;
 const CHECK_EVERY_DAYS: i64 = 7;
+/// Chaque mois, quelques fichiers pris au hasard sont récupérés pour vrai.
+const TRY_EVERY_DAYS: i64 = 30;
 
 /// Garde les clés des coffres. En pratique, le trousseau du système.
 pub trait Secrets: Send + Sync {
@@ -202,6 +204,12 @@ pub struct Backup {
     /// Le dernier contrôle a trouvé des données abîmées.
     #[serde(default)]
     pub damaged: bool,
+    /// Dernier essai de restauration réussi.
+    #[serde(default)]
+    pub tried: Option<String>,
+    /// Fichier que le dernier essai n'a pas pu relire. Il fait partie du suivant.
+    #[serde(default)]
+    pub unreadable: Option<String>,
     /// Autres endroits où la sauvegarde est copiée.
     #[serde(default)]
     pub copies: Vec<crate::copies::Copy>,
@@ -744,6 +752,8 @@ impl Backups {
             checked: None,
             check_part: 0,
             damaged: false,
+            tried: None,
+            unreadable: None,
             copies: Vec::new(),
             preparations: Vec::new(),
             later: serde_json::Map::new(),
@@ -1397,22 +1407,22 @@ impl Backups {
         if b.options.keep != Keep::All && !unsure {
             self.clean(b, vault, b.options.keep, cancel)?;
         }
-        let now = jiff::Timestamp::now();
-        let recent = b
-            .checked
-            .as_ref()
-            .and_then(|t| t.parse::<jiff::Timestamp>().ok())
-            .is_some_and(|t| now.duration_since(t).as_hours() < CHECK_EVERY_DAYS * 24);
-        if recent && !b.damaged {
-            return Ok(());
+        if b.damaged || !within(&b.checked, CHECK_EVERY_DAYS) {
+            self.check(b, vault, cancel)?;
         }
+        if b.unreadable.is_some() || !within(&b.tried, TRY_EVERY_DAYS) {
+            self.try_restoring(b, vault, cancel)?;
+        }
+        Ok(())
+    }
+
+    /// Relit une part du coffre.
+    fn check(&self, b: &Backup, vault: &Vault, cancel: &AtomicBool) -> Result<(), Error> {
         let part = b.check_part % CHECK_PARTS + 1;
         let entry = Entry::new(Action::Check, journal::now()).of(&b.id, &b.name);
         let mut going = self.journal().start(entry);
         let result = vault.check_part(part, CHECK_PARTS, cancel);
-        // Un disque débranché pendant le contrôle n'est pas un coffre abîmé.
-        let there = || self.place(b).and_then(|s| is_vault(&s)) == Ok(true);
-        let damaged = matches!(result, Err(ResticError::Failed { .. })) && there();
+        let damaged = matches!(result, Err(ResticError::Failed { .. })) && self.is_reachable(b);
         let result = result.map_err(Error::from);
         going.entry.conclude(&result);
         going.finish();
@@ -1421,12 +1431,62 @@ impl Backups {
         }
         result?;
         self.change(&b.id, |b| {
-            b.checked = Some(now.to_string());
+            b.checked = Some(journal::now());
             // Après un échec, la même part est relue : elle vient de réussir.
             b.damaged = false;
             b.check_part = part;
         })
     }
+
+    /// Récupère quelques fichiers de la dernière version, sans les écrire.
+    fn try_restoring(&self, b: &Backup, vault: &Vault, cancel: &AtomicBool) -> Result<(), Error> {
+        let Some(last) = own_versions(vault)?.into_iter().next() else {
+            return Ok(());
+        };
+        let entry = Entry::new(Action::Trial, journal::now()).of(&b.id, &b.name);
+        let mut going = self.journal().start(entry);
+        going.entry.version = Some(last.time.clone());
+        let result = vault.try_restoring(&last, b.unreadable.as_deref(), cancel);
+        let result = match result {
+            // Rien d'assez petit à essayer : pas un essai réussi.
+            Ok(t) if t.files == 0 && t.bad.is_none() => {
+                going.forget();
+                return self.change(&b.id, |b| b.unreadable = None);
+            }
+            r => r.map_err(Error::from),
+        };
+        let bad = match &result {
+            Ok(t) => t.bad.clone().filter(|_| self.is_reachable(b)),
+            Err(_) => None,
+        };
+        let shown = result.and_then(|t| match t.bad {
+            None => Ok(t.files),
+            Some((_, detail)) => Err(Error::Other { detail }),
+        });
+        going.entry.files = *shown.as_ref().unwrap_or(&0);
+        going.entry.conclude(&shown);
+        going.finish();
+        if let Some((path, _)) = bad {
+            return self.change(&b.id, |b| b.unreadable = Some(path));
+        }
+        shown?;
+        self.change(&b.id, |b| {
+            b.tried = Some(journal::now());
+            b.unreadable = None;
+        })
+    }
+
+    /// Un disque débranché pendant un contrôle n'est pas un coffre abîmé.
+    fn is_reachable(&self, b: &Backup) -> bool {
+        self.place(b).and_then(|s| is_vault(&s)) == Ok(true)
+    }
+}
+
+/// `date` est connue et n'a pas encore `days` jours.
+fn within(date: &Option<String>, days: i64) -> bool {
+    date.as_ref()
+        .and_then(|t| t.parse::<jiff::Timestamp>().ok())
+        .is_some_and(|t| jiff::Timestamp::now().duration_since(t).as_hours() < days * 24)
 }
 
 /// Résultat d'une sauvegarde, tel que l'historique le montre.

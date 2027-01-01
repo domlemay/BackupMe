@@ -149,7 +149,7 @@ impl Vault {
         }
     }
 
-    fn with<T>(&self, f: impl FnOnce(&Repository) -> T) -> T {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&Repository) -> T) -> T {
         let cache = self.work.join("cache");
         f(&self.restic.repository(&self.path, &self.secret, &cache))
     }
@@ -271,7 +271,7 @@ impl Vault {
         Ok(items)
     }
 
-    fn state(&self, e: &crate::restic::Entry) -> ItemState {
+    pub(crate) fn state(&self, e: &crate::restic::Entry) -> ItemState {
         let Some(original) = original_path(&e.path).filter(|_| self.local) else {
             return ItemState::Unknown;
         };

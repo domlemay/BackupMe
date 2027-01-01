@@ -159,6 +159,8 @@ Pour supprimer une version ou retirer une sauvegarde, un coffre chiffré demande
 
 Une fois par semaine, BackupMe relit une partie de la sauvegarde pour vérifier que vos fichiers sont encore intacts. Tout est relu en 12 semaines.
 
+Une fois par mois, BackupMe fait aussi un **essai de restauration** : il récupère jusqu'à dix fichiers pris au hasard dans la dernière version et vérifie qu'ils sont intacts. Rien n'est écrit sur vos disques, et vos fichiers ne sont pas touchés. Les fichiers de plus de 50 Mo ne font pas partie de l'essai. Si un fichier est abîmé, une alerte apparaît. Les deux dates sont dans **Détails**, et chaque contrôle est noté dans **Historique**.
+
 ### Garder des copies ailleurs
 
 Une sauvegarde sur un seul disque disparaît avec ce disque. Dans **Détails**, la section **Copies ailleurs** permet d'en garder d'autres exemplaires.
@@ -348,6 +350,18 @@ Sous Windows, un programme peut bloquer les fichiers qu'il utilise. Cochez **Sau
 | Remplacer l'original | Le fichier actuel est remplacé, après une confirmation. Les fichiers ajoutés depuis dans un dossier restent là |
 
 Chaque fichier restauré est relu et vérifié.
+
+### Chercher un fichier
+
+Vous ne savez plus quand un fichier a disparu, ni dans quel dossier il était ? Cherchez-le dans toutes les versions à la fois.
+
+1. Dans **Restaurer**, entrez une partie du nom, puis cliquez sur **Chercher**. Les majuscules ne comptent pas, mais les accents comptent. Pour un type de fichier, entrez par exemple `*.xlsx`.
+2. Chaque ligne est un contenu différent, avec sa date de modification. Un fichier changé trois fois a donc trois lignes.
+3. Cliquez sur la bonne ligne. La version s'ouvre avec l'élément déjà coché, et il ne reste qu'à choisir où le remettre.
+
+![Les résultats d'une recherche : trois contenus du même fichier, et un fichier supprimé depuis](../images/fr/chercher.webp)
+
+La recherche regarde les noms, pas le contenu des fichiers. Elle montre 200 résultats au plus.
 
 ### Sur un autre ordinateur
 

@@ -166,8 +166,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn nfc(s: &str) -> String {
+pub(crate) fn nfc(s: &str) -> String {
     s.nfc().collect()
+}
+
+pub(crate) fn nfd(s: &str) -> String {
+    s.nfd().collect()
 }
 
 /// Un seul nom, qui ne peut mener ailleurs. La liste peut venir d'un disque
@@ -754,6 +758,38 @@ impl Plain {
                 .collect()
         };
         Ok(found.into_iter().map(entry).collect())
+    }
+
+    /// Chaque élément d'une version.
+    pub(crate) fn walk(
+        &self,
+        id: &str,
+        on_entry: &mut dyn FnMut(crate::restic::Entry),
+    ) -> Result<(), Error> {
+        let index = self.index()?;
+        let (_, k) = Self::find(&index, id)?;
+        self.items(k)?.values().map(entry).for_each(on_entry);
+        Ok(())
+    }
+
+    /// Relit des fichiers de la dernière version. Rend ceux qui sont abîmés.
+    pub(crate) fn read_back(
+        &self,
+        paths: &[&str],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<String>, Error> {
+        let (index, mark) = (self.index()?, self.mark()?);
+        let all = index
+            .versions
+            .last()
+            .map_or(Ok(Items::new()), |k| self.items(k))?;
+        let mine: Vec<(String, Item)> = paths
+            .iter()
+            .filter_map(|p| all.get(*p))
+            .map(|i| (current(&mark.place(&i.path)), i.clone()))
+            .collect();
+        let bad = self.verify(&mine, cancel, &mut |_, _| {})?;
+        Ok(bad.into_iter().map(|(_, i)| i.path.clone()).collect())
     }
 
     /// Avancement d'une sauvegarde coupée, gardé sur cet ordinateur.

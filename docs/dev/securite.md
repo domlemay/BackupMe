@@ -37,6 +37,8 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 | Nom de base ou de machine refusé s'il peut devenir une option | `preparation.rs` |
 | Mot de passe de base de données jamais demandé ni gardé. Un fichier `~/.backupme/` lisible par d'autres est refusé (macOS, Linux) | `preparation/databases.rs` |
 | Nom de machine ou de base jamais placé tel quel dans un script PowerShell ou du SQL | `preparation/` |
+| Essai de restauration mensuel relu en mémoire : aucune copie en clair n'est écrite | `trial.rs` |
+| Texte cherché limité, et jamais pris pour une option de restic | `search.rs` |
 | Réglages `RESTIC_*` de l'ordinateur ignorés | `restic.rs` |
 | Empreinte SHA-256 de restic vérifiée au téléchargement | `scripts/fetch-restic.mjs` |
 | Mise à jour installée seulement si sa signature répond à la clé publique de l'application. La clé privée n'est que dans les secrets GitHub et chez le responsable | `update.rs`, `publier.yml` |

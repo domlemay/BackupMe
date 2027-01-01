@@ -2,6 +2,7 @@
 //! Exige `BACKUPME_RESTIC` : voir scripts/fetch-restic.mjs.
 
 use backupme_core::{
+    alerts::{alerts, Alert},
     backups::{Backup, Backups, Error, Format, Launch, NewBackup, Outcome, Secrets},
     copies::When,
     journal::{Action, Entry, State},
@@ -408,6 +409,7 @@ fn refusals_are_clear_and_leave_nothing_behind() {
             (Action::Backup, State::Incomplete),
             (Action::Backup, State::Success),
             (Action::Backup, State::Success),
+            (Action::Trial, State::Success),
             (Action::Check, State::Success),
             (Action::Backup, State::Success),
             (Action::Create, State::Success),
@@ -699,4 +701,129 @@ fn settings_travel_without_secrets_and_arrive_paused() {
         .replace(&b.name, "Autre nom");
     assert_eq!(other.import(&bad).unwrap().refused.len(), 1);
     assert_eq!(other.import("{}"), Err(Error::InvalidSettings));
+}
+
+#[test]
+#[ignore = "demande le programme restic"]
+fn finds_a_file_in_every_version() {
+    for format in [Format::Vault, Format::Plain] {
+        let l = Lab::new();
+        l.write("moi/Comptes/Budget été.txt", b"un");
+        l.write("moi/Budget/autre.txt", b"x");
+        l.write("moi/prix [1]$.txt", b"x");
+        let mut draft = l.draft(&[("moi", true)]);
+        draft.format = format;
+        let b = l.app.create(draft, PASSWORD, &l.recovery, "").unwrap();
+        l.run(&b);
+        l.run(&b);
+        l.write("moi/Comptes/Budget été.txt", b"deux mots");
+        l.run(&b);
+        fs::remove_file(l.at("moi/Comptes/Budget été.txt")).unwrap();
+        l.run(&b);
+
+        let vault = l.app.known_vault(&b.id).unwrap();
+        let versions = vault.versions().unwrap();
+        let find = |t: &str| vault.search(t, &GO).unwrap().found;
+        let found = find("BUDGET");
+        // Le contenu du dossier trouvé n'est pas une réponse.
+        let seen: Vec<_> = found
+            .iter()
+            .map(|m| (m.name.as_str(), m.size, m.count, m.state))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("Budget", 0, 4, ItemState::Unknown),
+                ("Budget été.txt", 9, 1, ItemState::Missing),
+                ("Budget été.txt", 2, 2, ItemState::Missing),
+            ]
+        );
+        assert_eq!(found[1].version, versions[1].id);
+        assert_eq!(found[2].version, versions[2].id);
+        // Ce qui est trouvé se restaure tel quel.
+        let paths = [found[1].path.clone()];
+        vault
+            .restore(&versions[1], &paths, &Place::Beside, "x", &GO, &mut |_| {})
+            .unwrap();
+        assert_eq!(
+            fs::read(l.at("moi/Comptes/Budget été.txt")).unwrap(),
+            b"deux mots"
+        );
+        assert_eq!(find("e\u{301}TÉ.t").len(), 2);
+        assert_eq!(find("[1]$").len(), 1);
+        assert_eq!(find("*.txt").len(), 4);
+        assert_eq!(find("--help").len(), 0);
+        assert_eq!(find("b").len(), 0);
+        let stop = AtomicBool::new(true);
+        assert!(vault.search("budget", &stop).is_err());
+    }
+}
+
+#[test]
+#[ignore = "demande le programme restic"]
+fn tries_to_restore_every_month() {
+    for format in [Format::Vault, Format::Plain] {
+        let l = Lab::new();
+        for n in 0..15 {
+            l.write(&format!("moi/{n}.bin"), &noise(3000));
+        }
+        let mut draft = l.draft(&[("moi", true)]);
+        draft.format = format;
+        let b = l.app.create(draft, PASSWORD, &l.recovery, "").unwrap();
+        l.run(&b);
+        let trials = || {
+            let all = l.history().into_iter();
+            all.filter(|e| e.action == Action::Trial)
+                .map(|e| (e.state, e.files))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(trials(), [(State::Success, 10)]);
+        assert!(l.app.get(&b.id).unwrap().tried.is_some());
+        l.run(&b);
+        assert_eq!(trials().len(), 1);
+
+        // Le mois suivant, tous les contenus sont abîmés sans que leur taille change.
+        let data = match format {
+            Format::Vault => b.vault_path().join("data"),
+            Format::Plain => b.folder.join("Fichiers"),
+        };
+        let mut left = vec![data];
+        let mut spoiled = Vec::new();
+        while let Some(p) = left.pop() {
+            if p.is_dir() {
+                left.extend(fs::read_dir(&p).unwrap().map(|e| e.unwrap().path()));
+            } else if fs::metadata(&p).unwrap().len() >= 3000 {
+                let good = fs::read(&p).unwrap();
+                let mut perms = fs::metadata(&p).unwrap().permissions();
+                #[allow(clippy::permissions_set_readonly_false)]
+                perms.set_readonly(false);
+                fs::set_permissions(&p, perms).unwrap();
+                fs::write(&p, noise(good.len())).unwrap();
+                spoiled.push((p, good));
+            }
+        }
+        let file = l.at("reglages/sauvegardes.json");
+        let age = || {
+            let mut json: serde_json::Value =
+                serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+            json["backups"][0]["tried"] = "2020-01-01T00:00:00Z".into();
+            fs::write(&file, json.to_string()).unwrap();
+        };
+        age();
+        l.run(&b);
+        assert_eq!(trials()[0], (State::Failed, 0));
+        let now = l.app.get(&b.id).unwrap();
+        assert!(now.unreadable.is_some());
+        let prefs = Preferences::default();
+        let warned = alerts(&now, &prefs, None, jiff::Timestamp::now());
+        assert_eq!(warned, [Alert::Damaged]);
+
+        // Réparé : l'alerte disparaît au passage suivant, sans attendre un mois.
+        for (p, good) in spoiled {
+            fs::write(p, good).unwrap();
+        }
+        l.run(&b);
+        assert_eq!(trials()[0].0, State::Success);
+        assert!(l.app.get(&b.id).unwrap().unreadable.is_none());
+    }
 }

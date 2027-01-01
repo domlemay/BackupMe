@@ -159,6 +159,8 @@ To delete a version or remove a backup, an encrypted vault asks for the password
 
 Once a week, BackupMe reads back part of the backup to check that your files are still intact. All of it is read within 12 weeks.
 
+Once a month, BackupMe also runs a **restore test**: it recovers up to ten files picked at random from the latest version and checks that they are intact. Nothing is written to your drives, and your files are not touched. Files larger than 50 MB are not part of the test. If a file is damaged, an alert appears. Both dates are in **Details**, and each check is listed in **History**.
+
 ### Keep copies elsewhere
 
 A backup on a single drive disappears with that drive. In **Details**, the **Copies elsewhere** section lets you keep more of them.
@@ -348,6 +350,18 @@ On Windows, a program can lock the files it uses. Check **Back up files that are
 | Replace the original | The current file is replaced, after you confirm. Files added to a folder since then stay there |
 
 Every restored file is read back and verified.
+
+### Search for a file
+
+Not sure when a file disappeared, or which folder it was in? Search every version at once.
+
+1. In **Restore**, enter part of the name, then click **Search**. Capital letters do not matter, but accents do. For a type of file, enter `*.xlsx` for example.
+2. Each line is a different content, with the date it was modified. A file changed three times has three lines.
+3. Click the right line. The version opens with the item already checked, and you only have to choose where to put it.
+
+![Search results: three contents of the same file, and a file deleted since](../images/en/chercher.webp)
+
+The search looks at names, not at what is inside the files. It shows at most 200 results.
 
 ### On another computer
 

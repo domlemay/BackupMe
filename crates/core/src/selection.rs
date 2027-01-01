@@ -345,7 +345,7 @@ pub(crate) fn escape(text: &str, keep_wildcards: bool) -> String {
 }
 
 /// Comparaison avec `*` et `?`, sur des textes déjà en minuscules.
-fn matches(pattern: &str, name: &str) -> bool {
+pub(crate) fn matches(pattern: &str, name: &str) -> bool {
     let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
     let (mut i, mut j, mut star) = (0, 0, None);
     while j < n.len() {

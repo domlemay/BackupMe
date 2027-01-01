@@ -226,6 +226,8 @@
           <dd>{versions ? number(versions.length) : t.ui.unknown}</dd>
           <dt>{d.lastCheck}</dt>
           <dd>{row.checked ? soon(row.checked) : d.notChecked}</dd>
+          <dt>{d.lastTrial}</dt>
+          <dd>{row.tried ? soon(row.tried) : d.notChecked}</dd>
           <dt>{d.destination}</dt>
           <dd class="path">
             {placeName(row)}

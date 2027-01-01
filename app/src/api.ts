@@ -81,6 +81,7 @@ export type Action =
   | "backup"
   | "clean"
   | "check"
+  | "trial"
   | "copy"
   | "quick_copy"
   | "restore"
@@ -154,6 +155,8 @@ export interface Backup {
   runs: Run[];
   options: Options;
   checked: string | null;
+  tried: string | null;
+  unreadable: string | null;
   damaged: boolean;
   copies: Copy[];
   preparations: Preparation[];
@@ -240,6 +243,17 @@ export interface Item {
   folder: boolean;
   size: number;
   state: "same" | "changed" | "missing" | "unknown";
+}
+/** Un contenu d'un fichier trouvé dans les versions, ou un dossier. */
+export interface Match extends Item {
+  modified: string;
+  /** Version la plus récente qui le contient. */
+  version: string;
+  count: number;
+}
+export interface Matches {
+  found: Match[];
+  more: boolean;
 }
 export interface Progress {
   percent_done: number;
@@ -358,6 +372,7 @@ export const api = {
     }),
   closeVault: () => invoke<void>("close_vault"),
   versions: (source: Source) => invoke<Version[]>("versions", { source }),
+  search: (source: Source, text: string) => invoke<Matches>("search", { source, text }),
   browse: (source: Source, version: Version, folder: string) =>
     invoke<Item[]>("browse", { source, version, folder }),
   restore: (request: {
