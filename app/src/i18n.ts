@@ -111,7 +111,7 @@ const fr = {
     protection: "Vos fichiers",
     versions: "Versions disponibles",
     format: "Format",
-    plainWhere: "La dernière version est dans « Fichiers », les autres dans « Anciennes versions ».",
+    plainWhere: "La dernière version est dans « Fichiers », les autres dans « Anciennes versions ».",
     lastCheck: "Dernier contrôle",
     notChecked: "Pas encore fait",
     checkHelp: "Une fois par semaine, BackupMe relit une partie de la sauvegarde. Tout est relu en 12 semaines.",
