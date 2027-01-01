@@ -59,6 +59,7 @@ function sample(lang) {
     options: { schedule: daily, keep: "history", when_full: "stop", reserve: 0, paused: false },
     checked: at(-3, "20:06"),
     copies: [],
+    preparations: [],
     damaged: false,
     alerts: [],
     space: { ...disk, reserved: 0 },
@@ -219,7 +220,7 @@ function sample(lang) {
       ...inside.map(([n, s]) => [`${home}\\Documents\\${n}`, s * GB]),
     ]),
     service: {
-      status: { type: "status", service_version: "0.6.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
+      status: { type: "status", service_version: "0.7.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
       check_access: {
         type: "access",
         folders: ["Desktop", "Documents", "Downloads"].map((f) => ({ folder: f, readable: 1, denied: 0 })),
@@ -234,6 +235,7 @@ function sample(lang) {
       },
     },
     broken,
+    server: L("Serveur de test", "Test server"),
   };
 }
 
@@ -315,6 +317,21 @@ const shots = [
       await p.locator("section.stack", { has: p.locator(".path") }).evaluate((e) => (e.style.padding = "20px"));
     },
     only: (p) => p.locator("section.stack", { has: p.locator(".path") }),
+  },
+  {
+    name: "preparations",
+    change: (d) => {
+      d.replies.get_overview.backups[0].preparations = [
+        { kind: "mysql", database: "boutique", user: "", host: "", port: null },
+        { kind: "virtualbox", machine: d.server },
+      ];
+    },
+    go: async (p) => {
+      await p.locator(".title").first().click();
+      await p.locator(".preparations .secondary").click();
+      await p.locator(".preparations").evaluate((e) => (e.style.padding = "20px"));
+    },
+    only: (p) => p.locator(".preparations"),
   },
   {
     name: "probleme",

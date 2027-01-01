@@ -78,6 +78,7 @@
     {#if view === "home" && detail}
       <Detail
         row={detail}
+        windows={all.now?.os === "windows"}
         onback={() => (detailId = null)}
         onedit={() => (wizard = { edit: detail })}
         onrecover={() => go("recover", detail.id)}

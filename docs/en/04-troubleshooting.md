@@ -26,6 +26,14 @@ The main backup is not affected. In **Details**, the **Copies elsewhere** sectio
 2. Click **Back up now**. The copy is made at the end.
 3. If that location no longer exists, click **Remove** next to the copy, then add another one.
 
+## A database or virtual machine causes a problem
+
+The message gives the name of the item and what its program answered.
+
+- **The program cannot be found.** Install the database tools on this computer, such as `mysqldump` or `pg_dump`.
+- **Access is denied.** Store the password as explained in the “If the database asks for a password” part of the [user guide](03-user-guide.md).
+- **Starting things again failed.** Your files are backed up, but the machine may still be stopped. Start it from VirtualBox. On Linux, this happens if you are not signed in during the backup.
+
 ## Not enough space
 
 BackupMe stops before filling the drive and deletes nothing without your approval. You have three choices:

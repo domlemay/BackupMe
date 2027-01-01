@@ -13,6 +13,7 @@ mod lock;
 pub mod mirror;
 pub mod plain;
 pub mod power;
+pub mod preparation;
 pub mod protocol;
 pub mod restic;
 pub mod schedule;

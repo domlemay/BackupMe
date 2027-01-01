@@ -29,7 +29,7 @@ export function start(b: Row): void {
   else void run(b.id);
 }
 
-export type Work = { stage: "prepare" | "copy" | "queued"; share: number; done: number; total: number };
+export type Work = { stage: "prepare" | "copy" | "closing" | "queued"; share: number; done: number; total: number };
 
 /** Travail en cours pour cette sauvegarde, ici ou dans le service. */
 export function working(b: Row): Work | null {
@@ -39,6 +39,8 @@ export function working(b: Row): Work | null {
   if (!here && s?.kind !== "running") return null;
   const p = here ? job.progress : s?.kind === "running" ? s.progress : null;
   if (!p) return { stage: "prepare", share: 0, done: 0, total: 0 };
+  if (p.closing) return { stage: "closing", share: 1, done: 0, total: 0 };
+  if (!p.total_bytes) return { stage: "prepare", share: 0, done: 0, total: 0 };
   return { stage: "copy", share: p.percent_done, done: p.bytes_done, total: p.total_bytes };
 }
 

@@ -75,6 +75,11 @@ fn link() -> (Link, Option<TaskList>) {
     }
 }
 
+/// Le service installé est d'une autre version que la fenêtre.
+pub fn outdated() -> bool {
+    link().0 == Link::Outdated
+}
+
 /// Horaire à confier : une sauvegarde suspendue reste lançable à la main.
 fn wanted(b: &Backup) -> Schedule {
     if b.options.paused {

@@ -10,6 +10,7 @@ use crate::{
     lock::Lock,
     plain::{self, Plain},
     power,
+    preparation::{Preparation, Prepared, Reason, MAX_PREPARATIONS},
     restic::{Error as ResticError, Problems, Progress, Restic, Snapshot},
     selection::{temporary_folders, valid_name_pattern, Selection},
     server::{self, Link, Login, Server},
@@ -101,6 +102,17 @@ pub enum Error {
     ServerNoKeys,
     /// Aucun trousseau pour garder la clé qui ouvre le serveur.
     KeychainMissing,
+    /// Une base, une machine virtuelle ou une commande n'a pas réussi.
+    PreparationFailed {
+        step: String,
+        reason: Reason,
+        detail: String,
+    },
+    /// Cette sauvegarde lance des programmes choisis par la personne : jamais
+    /// avec les droits d'administrateur que demandent les fichiers ouverts.
+    TooManyRights,
+    /// Un service plus ancien effacerait ce réglage en écrivant le fichier.
+    ServiceOutdated,
     /// Sauvegarde automatique remise à plus tard : batterie ou pause.
     Deferred,
     Other {
@@ -191,6 +203,13 @@ pub struct Backup {
     /// Autres endroits où la sauvegarde est copiée.
     #[serde(default)]
     pub copies: Vec<crate::copies::Copy>,
+    /// À faire avant et après chaque sauvegarde.
+    #[serde(default)]
+    pub preparations: Vec<Preparation>,
+    /// Réglages d'une version plus récente, gardés tels quels : le service et la
+    /// fenêtre écrivent le même fichier et n'ont pas toujours la même version.
+    #[serde(flatten)]
+    pub later: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Backup {
@@ -257,6 +276,9 @@ pub struct Run {
     /// La sauvegarde a réussi, mais pas le ménage ou le contrôle du coffre.
     #[serde(default)]
     pub upkeep: Option<Error>,
+    /// Ce qui devait repartir après la sauvegarde n'est pas reparti.
+    #[serde(default)]
+    pub after: Option<Error>,
     /// Lancée par l'horaire, et non à la main.
     #[serde(default)]
     pub scheduled: bool,
@@ -499,6 +521,33 @@ impl Backups {
         Ok(())
     }
 
+    /// Ajoute une préparation, après l'avoir essayée sans rien changer.
+    pub fn add_preparation(&self, id: &str, p: Preparation) -> Result<(), Error> {
+        if self.get(id)?.preparations.len() >= MAX_PREPARATIONS {
+            return Err(Error::Other {
+                detail: format!("{MAX_PREPARATIONS} au plus"),
+            });
+        }
+        p.check()?;
+        let b = self.change(id, |b| {
+            b.preparations.push(p);
+            b.clone()
+        })?;
+        self.note(Action::EditPreparations, Some(&b));
+        Ok(())
+    }
+
+    pub fn remove_preparation(&self, id: &str, p: &Preparation) -> Result<(), Error> {
+        let b = self.change(id, |b| {
+            if let Some(i) = b.preparations.iter().position(|x| x == p) {
+                b.preparations.remove(i);
+            }
+            b.clone()
+        })?;
+        self.note(Action::EditPreparations, Some(&b));
+        Ok(())
+    }
+
     pub fn get(&self, id: &str) -> Result<Backup, Error> {
         self.list()?
             .into_iter()
@@ -684,6 +733,8 @@ impl Backups {
             check_part: 0,
             damaged: false,
             copies: Vec::new(),
+            preparations: Vec::new(),
+            later: serde_json::Map::new(),
         };
         let entry = Entry::new(Action::Create, journal::now()).of(&backup.id, &backup.name);
         self.noted(entry, |_| {
@@ -985,6 +1036,9 @@ impl Backups {
         on_progress: &mut dyn FnMut(Progress),
     ) -> Result<Run, Error> {
         let b = self.get(id)?;
+        if launch.open_files && !b.preparations.is_empty() {
+            return Err(Error::TooManyRights);
+        }
         let prefs = self.preferences()?;
         let started = jiff::Timestamp::now();
         if launch.scheduled {
@@ -997,7 +1051,8 @@ impl Backups {
         let mut entry = Entry::new(Action::Backup, started.to_string()).of(&b.id, &b.name);
         entry.scheduled = launch.scheduled;
         let mut going = self.journal().start(entry);
-        let result = self.run_now(&b, &prefs, launch, cancel, on_progress);
+        let mut after = None;
+        let result = self.run_now(&b, &prefs, launch, cancel, on_progress, &mut after);
         // Rien n'a commencé : la fenêtre demande le mot de passe.
         if let Err(e @ (Error::KeyMissing | Error::WrongPassword)) = &result {
             if !launch.scheduled {
@@ -1015,6 +1070,7 @@ impl Backups {
             problems: Problems::default(),
             error: None,
             upkeep: None,
+            after,
             scheduled: launch.scheduled,
         };
         let vault = match result {
@@ -1089,6 +1145,7 @@ impl Backups {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn run_now(
         &self,
         b: &Backup,
@@ -1096,6 +1153,7 @@ impl Backups {
         launch: Launch,
         cancel: &AtomicBool,
         on_progress: &mut dyn FnMut(Progress),
+        after: &mut Option<Error>,
     ) -> Result<(crate::restic::BackupReport, Vault, Spot), Error> {
         let spot = self.place(b)?;
         if !is_vault(&spot)? {
@@ -1114,7 +1172,45 @@ impl Backups {
             _ => self.known_vault(&b.id)?,
         };
         vault.tune(prefs.speed, prefs.limit, launch.open_files);
-        let selection = self.effective(&b.selection, b.server.is_none().then_some(&b.folder));
+        if b.preparations.is_empty() {
+            let report = self.back_up(b, &spot, &vault, &b.selection, cancel, on_progress)?;
+            return Ok((report, vault, spot));
+        }
+        // La destination répond : ce n'est qu'ici qu'on arrête quelque chose.
+        let root = self.home.as_deref().unwrap_or(&self.dir);
+        let mark = self.dir.join("travail").join(format!("{}.exports", b.id));
+        let mut prepared = Prepared::new(root, &b.name, mark)?;
+        let mut last = Progress::default();
+        let result = prepared.before(&b.preparations, cancel).and_then(|()| {
+            let mut selection = b.selection.clone();
+            prepared.add_to(&mut selection)?;
+            self.back_up(b, &spot, &vault, &selection, cancel, &mut |p| {
+                last = p;
+                on_progress(p);
+            })
+        });
+        on_progress(Progress {
+            percent_done: 1.0,
+            closing: true,
+            ..Progress::default()
+        });
+        *after = prepared.finish();
+        // Le ménage qui suit peut de nouveau être arrêté.
+        on_progress(last);
+        Ok((result?, vault, spot))
+    }
+
+    /// Copie ce qui est coché vers la destination.
+    fn back_up(
+        &self,
+        b: &Backup,
+        spot: &Spot,
+        vault: &Vault,
+        selection: &Selection,
+        cancel: &AtomicBool,
+        on_progress: &mut dyn FnMut(Progress),
+    ) -> Result<crate::restic::BackupReport, Error> {
+        let selection = self.effective(selection, b.server.is_none().then_some(&b.folder));
         let mut plan = selection.plan().map_err(|p| Error::Other {
             detail: p.display().to_string(),
         })?;
@@ -1132,14 +1228,13 @@ impl Backups {
         // La place réservée sert justement à cette sauvegarde.
         drop_reserve(b);
         if let Some(p) = vault.plain().cloned() {
-            let report = self.run_plain(b, &spot, &vault, p, &selection, cancel, on_progress)?;
-            return Ok((report, vault, spot));
+            return self.run_plain(b, spot, vault, p, &selection, cancel, on_progress);
         }
-        let required = needed(b, &spot, &selection, cancel)?;
-        self.ensure_room(b, &spot, &vault, required, cancel)?;
+        let required = needed(b, spot, &selection, cancel)?;
+        self.ensure_room(b, spot, vault, required, cancel)?;
         let mut attempt = || {
             let mut work = |flag: &AtomicBool| Ok(vault.backup(&plan, flag, on_progress)?);
-            match &spot {
+            match spot {
                 Spot::Disk(p) => watching(p, cancel, work),
                 Spot::Server(..) => work(cancel),
             }
@@ -1147,13 +1242,13 @@ impl Backups {
         let mut report = match attempt() {
             Err(Error::DiskFull) if b.options.when_full == WhenFull::MakeRoom => {
                 let least = spot.room().map_or(0, |r| margin(r.total));
-                self.ensure_room(b, &spot, &vault, required.max(least), cancel)?;
+                self.ensure_room(b, spot, vault, required.max(least), cancel)?;
                 attempt()?
             }
             other => other?,
         };
         report.problems.merge(missing);
-        Ok((report, vault, spot))
+        Ok(report)
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -15,7 +15,10 @@ use std::{
     fs::{self, File},
     io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
+    },
     thread,
     time::Duration,
 };
@@ -95,6 +98,8 @@ struct Running {
     worker: Arc<Mutex<Worker>>,
     /// Le fermer demande l'arrêt.
     input: Option<File>,
+    /// Remet en marche ce que la personne avait fait arrêter.
+    closing: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
@@ -272,12 +277,18 @@ impl Tasks {
         };
         if r.input.take().is_some() {
             let worker = Arc::clone(&r.worker);
+            let closing = Arc::clone(&r.closing);
             thread::spawn(move || {
                 // Le temps d'arrêter restic proprement, puis plus de discussion.
-                for _ in 0..60 {
+                // La remise en marche, elle, a sa propre limite de temps.
+                let mut waited = 0;
+                while waited < 60 {
                     thread::sleep(Duration::from_millis(500));
                     if !hold(&worker).is_running() {
                         return;
+                    }
+                    if !closing.load(Ordering::Relaxed) {
+                        waited += 1;
                     }
                 }
                 hold(&worker).kill();
@@ -351,16 +362,31 @@ impl Tasks {
     }
 
     fn launch(&self, account: &Account, id: &str, scheduled: bool) -> Result<(), Error> {
+        let open_files = self.state().register.open_files.contains(account);
+        match self.attempt(account, id, scheduled, open_files) {
+            // Des programmes choisis par la personne ne reçoivent jamais ces droits.
+            Err(Error::TooManyRights) => self.attempt(account, id, scheduled, false),
+            result => result,
+        }
+    }
+
+    fn attempt(
+        &self,
+        account: &Account,
+        id: &str,
+        scheduled: bool,
+        open_files: bool,
+    ) -> Result<(), Error> {
         let failed = |e: io::Error| Error::Other {
             detail: e.to_string(),
         };
-        let (data_dir, open_files) = {
+        let data_dir = {
             let s = self.state();
             let e = s.register.entries.iter().find(|e| e.is(account, id));
             let Some(e) = e else {
                 return Err(Error::Cancelled);
             };
-            (e.data_dir.clone(), s.register.open_files.contains(account))
+            e.data_dir.clone()
         };
         let sealed =
             fs::read(self.key_path(account, id).map_err(failed)?).map_err(|_| Error::KeyMissing)?;
@@ -388,6 +414,7 @@ impl Tasks {
             progress: None,
             worker: Arc::new(Mutex::new(worker)),
             input: Some(input),
+            closing: Arc::default(),
         });
         let mut result = Err(Error::Other {
             detail: "le travail s'est arrêté sans réponse".into(),
@@ -397,6 +424,7 @@ impl Tasks {
             match serde_json::from_str(&line) {
                 Ok(Report::Progress(p)) => {
                     if let Some(r) = self.state().running.as_mut() {
+                        r.closing.store(p.closing, Ordering::Relaxed);
                         r.progress = Some(p);
                     }
                 }

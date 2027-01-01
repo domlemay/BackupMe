@@ -32,6 +32,9 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 | Restauration dans un dossier d'attente, sans rien remplacer par défaut | `vault.rs` |
 | Avertissement avant de garder des copies lisibles, et avant d'en ajouter une dans un cloud ou sur un serveur | `Wizard.svelte`, `Copies.svelte` |
 | Chemins d'une liste de copies lisibles validés avant toute lecture ou écriture | `plain.rs` |
+| Commandes et outils choisis par la personne lancés avec ses droits ordinaires, jamais avec ceux des fichiers ouverts | `preparation.rs`, `backups.rs`, `tasks.rs` |
+| Nom de base ou de machine refusé s'il peut devenir une option | `preparation.rs` |
+| Mot de passe de base de données jamais demandé ni gardé | `preparation.rs` |
 | Réglages `RESTIC_*` de l'ordinateur ignorés | `restic.rs` |
 | Empreinte SHA-256 de restic vérifiée au téléchargement | `scripts/fetch-restic.mjs` |
 | Restrictions systemd, dont `NoNewPrivileges` | `install.rs` |
@@ -41,6 +44,8 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 - Les copies lisibles ne sont pas chiffrées et n'ont aucun mot de passe. Leurs empreintes révèlent un fichier abîmé, pas une modification faite exprès par quelqu'un qui peut aussi changer les listes.
 - restic ne lit une nouvelle clé que dans un fichier. La clé de récupération et celle de l'ordinateur passent par un fichier temporaire réservé au compte, effacé aussitôt.
 - Tout programme lancé par la même personne peut demander la clé de l'ordinateur au trousseau, et donc lire ses sauvegardes sans mot de passe.
+- Un export de base de données existe en clair, dans un dossier réservé au compte, le temps de la sauvegarde.
+- Un programme lancé par la même personne peut changer les commandes d'une sauvegarde. Elles n'ont que les droits de cette personne.
 - Un administrateur qui permet les fichiers ouverts donne à ses sauvegardes tous ses droits. Un programme lancé par la même personne pourrait en profiter pour lire des fichiers réservés aux administrateurs.
 - Le pont SFTP reçoit la clé par une variable d'environnement, que les autres programmes de la même personne peuvent lire.
 - La clé ajoutée au serveur donne accès à tous les fichiers de ce compte par SFTP. Un compte réservé aux sauvegardes limite le risque.

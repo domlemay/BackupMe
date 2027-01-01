@@ -6,6 +6,7 @@
   import AskPassword from "../parts/AskPassword.svelte";
   import Bar from "../parts/Bar.svelte";
   import Copies from "../parts/Copies.svelte";
+  import Preparations from "../parts/Preparations.svelte";
   import Icon from "../parts/Icon.svelte";
   import Reconnect from "../parts/Reconnect.svelte";
   import Missing from "../parts/Missing.svelte";
@@ -16,10 +17,11 @@
 
   let {
     row,
+    windows,
     onback,
     onedit,
     onrecover,
-  }: { row: Row; onback: () => void; onedit: () => void; onrecover: () => void } = $props();
+  }: { row: Row; windows: boolean; onback: () => void; onedit: () => void; onrecover: () => void } = $props();
   const d = t.detail;
 
   let draft = $state.raw<Options | null>(null);
@@ -55,6 +57,7 @@
     if (f.code === "key_missing" || f.code === "wrong_password") return "key";
     if (f.code === "server_unreachable" || f.code === "server_changed") return f.code;
     if (f.code === "server_refused" || f.code === "server_no_keys") return "server_refused";
+    if (f.code === "preparation_failed") return "preparation";
     return "other";
   }
   const problems = $derived(
@@ -76,6 +79,8 @@
             ? [t.alerts.steps.copy[0]!, ...t.alerts.steps[stepsFor(a.error)]]
             : t.alerts.steps.copy,
         };
+      if (a.kind === "after_failed")
+        return { title: t.alerts.after_failed, text: errorText(a.error), steps: t.alerts.steps.after };
       if (a.kind === "low_space")
         return { title: t.alerts.low_space(bytes(a.free)), text: "", steps: t.alerts.steps.space };
       return { title: t.alerts.damaged, text: "", steps: t.alerts.steps.damaged };
@@ -185,6 +190,7 @@
                     {t.home.outcomes[r.outcome]}
                     {#if r.error}<br /><span class="small">{errorText(r.error)}</span>{/if}
                     {#if r.upkeep}<br /><span class="small">{errorText(r.upkeep)}</span>{/if}
+                    {#if r.after}<br /><span class="small">{errorText(r.after)}</span>{/if}
                   </td>
                   <td>{r.files ? bytes(r.added) : ""}</td>
                   <td>{length(r)}</td>
@@ -196,6 +202,7 @@
       {:else}<p>{t.home.never}</p>{/if}
       {#if last}<Missing problems={last.problems} />{/if}
       <Copies {row} />
+      <Preparations {row} {windows} />
     </section>
 
     <aside>

@@ -36,6 +36,7 @@ pub enum Action {
     EditFiles,
     EditOptions,
     EditCopies,
+    EditPreparations,
     Pause,
     Resume,
     Remove,

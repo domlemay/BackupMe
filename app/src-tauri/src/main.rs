@@ -17,6 +17,7 @@ use backupme_core::{
     disks::{self, Cloud, Disk},
     explorer,
     journal::{self, Action, Entry},
+    preparation::Preparation,
     protocol::{Command, Response},
     restic::{default_binary, Progress, Restic, Snapshot},
     selection::{Selection, Size},
@@ -534,6 +535,33 @@ async fn remove_copy(app: AppHandle, id: String, copy: String) -> Result<(), Err
     .await
 }
 
+#[tauri::command]
+async fn add_preparation(
+    app: AppHandle,
+    id: String,
+    preparation: Preparation,
+) -> Result<(), Error> {
+    work(app, move |_, desk| {
+        if service::outdated() {
+            return Err(Error::ServiceOutdated);
+        }
+        desk.backups.add_preparation(&id, preparation)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remove_preparation(
+    app: AppHandle,
+    id: String,
+    preparation: Preparation,
+) -> Result<(), Error> {
+    work(app, move |_, desk| {
+        desk.backups.remove_preparation(&id, &preparation)
+    })
+    .await
+}
+
 /// Copie tout de suite une sauvegarde sur un disque branché.
 #[tauri::command]
 async fn quick_copy(
@@ -787,6 +815,8 @@ fn main() {
             cancel_job,
             add_copy,
             remove_copy,
+            add_preparation,
+            remove_preparation,
             quick_copy,
             open_vault,
             close_vault,
