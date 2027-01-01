@@ -209,7 +209,7 @@ function sample(lang) {
       server_fingerprint: "SHA256:Exemple0Seulement1Exemple2Seulement3Exemple4x",
       close_vault: null,
       stop_measures: null,
-      check_update: { current: "0.8.0", possible: true, version: null, notes: null },
+      check_update: { current: "0.9.0", possible: true, version: null, notes: null },
     },
     lists: {
       [home]: folders.map(([n, s]) => folder(n, s * GB)),
@@ -221,7 +221,7 @@ function sample(lang) {
       ...inside.map(([n, s]) => [`${home}\\Documents\\${n}`, s * GB]),
     ]),
     service: {
-      status: { type: "status", service_version: "0.8.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
+      status: { type: "status", service_version: "0.9.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
       check_access: {
         type: "access",
         folders: ["Desktop", "Documents", "Downloads"].map((f) => ({ folder: f, readable: 1, denied: 0 })),
@@ -344,6 +344,14 @@ const shots = [
     go: async (p) => {
       await menu(p, 1);
       for (const n of [2, 4]) await p.locator(".items .pick").nth(n).click();
+    },
+  },
+  {
+    name: "mise-a-jour",
+    change: (d) => (d.replies.check_update.version = "1.0.0"),
+    go: async (p) => {
+      await p.locator(".entry.update").click();
+      await p.locator("dialog").waitFor();
     },
   },
   { name: "historique", go: (p) => menu(p, 2) },

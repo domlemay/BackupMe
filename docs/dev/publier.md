@@ -18,7 +18,7 @@ Tant que la clé publique est vide, l'application ne cherche aucune mise à jour
 1. Changez le numéro dans `Cargo.toml` et `app/package.json`, puis lancez `cargo check` et `npm install` pour les fichiers de verrouillage.
 2. Cherchez les failles connues des dépendances : `cargo audit` et `npm audit --omit=dev`.
 3. Fusionnez dans `main` quand tous les tests passent.
-4. Ajoutez l'étiquette : `git tag v0.8.0 && git push origin v0.8.0`.
+4. Ajoutez l'étiquette : `git tag v0.8.0 && git push origin v0.8.0`. Une étiquette `v*` ne peut être ni déplacée ni supprimée : vérifiez d'abord que la clé des mises à jour est en place, sinon ce numéro est perdu.
 5. `publier.yml` fabrique les installateurs, les essaie, signe les mises à jour et prépare un brouillon dans **Releases**.
 6. Téléchargez et essayez les installateurs du brouillon. Écrivez ce qui change, pour les personnes qui utilisent BackupMe.
 7. Cliquez sur **Publish release**, avec **Set as the latest release**. Ne cochez pas **Set as a pre-release** : l'application lit `latest.json` dans la dernière version, et GitHub en exclut les préversions.

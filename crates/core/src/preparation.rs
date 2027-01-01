@@ -11,18 +11,18 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    ffi::{OsStr, OsString},
-    fs,
-    io::{self, Read},
+    ffi::OsString,
+    fs, io,
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus, Stdio},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, Mutex, PoisonError,
-    },
-    thread,
-    time::{Duration, Instant},
+    process::Command,
+    sync::atomic::AtomicBool,
+    time::Duration,
 };
+use tools::{call, tail, Stop};
+
+mod databases;
+mod machines;
+mod tools;
 
 /// Dossier des exports, dans le dossier personnel. Visible, pour qu'une base
 /// restaurée se trouve facilement.
@@ -34,11 +34,7 @@ pub const MAX_PREPARATIONS: usize = 20;
 const BEFORE: Duration = Duration::from_secs(4 * 3600);
 const AFTER: Duration = Duration::from_secs(30 * 60);
 const CHECK: Duration = Duration::from_secs(60);
-/// Fin des messages d'un programme, assez pour comprendre un échec.
-const SAID: usize = 2000;
 const SHOWN: usize = 400;
-/// Disques de machine virtuelle, qui peuvent être hors de son dossier.
-const DISKS: &[&str] = &["vdi", "vmdk", "vhd", "vhdx", "hdd", "qcow", "qed"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -46,8 +42,31 @@ pub enum Preparation {
     /// MySQL ou MariaDB.
     Mysql(Database),
     Postgres(Database),
+    /// Microsoft SQL Server, sur cet ordinateur Windows.
+    Sqlserver(Database),
+    Mongodb(Database),
+    /// Le serveur au complet : il n'y a pas de nom de base.
+    Redis(Database),
+    Firebird(Database),
+    Sqlite {
+        file: PathBuf,
+    },
     Virtualbox {
         machine: String,
+    },
+    Parallels {
+        machine: String,
+    },
+    /// KVM ou QEMU, avec virt-manager ou GNOME Machines.
+    Libvirt {
+        machine: String,
+    },
+    Hyperv {
+        machine: String,
+    },
+    /// Fichier `.vmx` de la machine.
+    Vmware {
+        file: PathBuf,
     },
     /// Chaque ligne se lance si la précédente a réussi.
     Command {
@@ -61,6 +80,7 @@ pub enum Preparation {
 /// Base à exporter. Ce qui est vide suit les réglages de l'outil.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Database {
+    #[serde(default)]
     pub database: String,
     #[serde(default)]
     pub user: String,
@@ -79,6 +99,18 @@ pub enum Reason {
     TooLong,
     /// Un réglage vide, ou qui contient un signe interdit.
     Invalid,
+    /// Ce produit, ou ce réglage, ne peut pas marcher ici.
+    Unsupported,
+}
+
+/// Façon de traiter une préparation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Family {
+    Database,
+    /// Arrêtée, copiée, puis remise en marche.
+    Machine,
+    Hyperv,
+    Command,
 }
 
 fn failed(step: &str, reason: Reason, detail: impl Into<String>) -> Error {
@@ -89,38 +121,23 @@ fn failed(step: &str, reason: Reason, detail: impl Into<String>) -> Error {
     }
 }
 
-impl Database {
-    /// Un nom ne doit jamais être pris pour une option de l'outil. libpq lirait
-    /// un nom avec `=` ou `://` comme une adresse, mot de passe compris.
-    fn is_valid(&self) -> bool {
-        let plain = |s: &str| !s.starts_with('-') && !s.chars().any(char::is_control);
-        !self.database.trim().is_empty()
-            && !self.database.contains('=')
-            && !self.database.contains("://")
-            && [&self.database, &self.user, &self.host]
-                .iter()
-                .all(|s| plain(s))
-    }
-
-    fn address(&self) -> Vec<String> {
-        let mut args = Vec::new();
-        if !self.host.is_empty() {
-            args.push(format!("--host={}", self.host));
-        }
-        if let Some(p) = self.port {
-            args.push(format!("--port={p}"));
-        }
-        args
-    }
-}
-
 impl Preparation {
     /// Nom montré dans une erreur, le même dans toutes les langues.
     pub fn label(&self) -> String {
         match self {
             Preparation::Mysql(d) => format!("MySQL, {}", d.database),
             Preparation::Postgres(d) => format!("PostgreSQL, {}", d.database),
+            Preparation::Sqlserver(d) => format!("SQL Server, {}", d.database),
+            Preparation::Mongodb(d) => format!("MongoDB, {}", d.database),
+            Preparation::Redis(d) if d.host.is_empty() => "Redis".into(),
+            Preparation::Redis(d) => format!("Redis, {}", d.host),
+            Preparation::Firebird(d) => format!("Firebird, {}", databases::stem(&d.database)),
+            Preparation::Sqlite { file } => format!("SQLite, {}", file_name(file)),
             Preparation::Virtualbox { machine } => format!("VirtualBox, {machine}"),
+            Preparation::Parallels { machine } => format!("Parallels, {machine}"),
+            Preparation::Libvirt { machine } => format!("KVM, {machine}"),
+            Preparation::Hyperv { machine } => format!("Hyper-V, {machine}"),
+            Preparation::Vmware { file } => format!("VMware, {}", file_name(file)),
             Preparation::Command { before, after } => {
                 let line = before
                     .lines()
@@ -131,10 +148,48 @@ impl Preparation {
         }
     }
 
+    fn family(&self) -> Family {
+        match self {
+            Preparation::Mysql(_)
+            | Preparation::Postgres(_)
+            | Preparation::Sqlserver(_)
+            | Preparation::Mongodb(_)
+            | Preparation::Redis(_)
+            | Preparation::Firebird(_)
+            | Preparation::Sqlite { .. } => Family::Database,
+            Preparation::Virtualbox { .. }
+            | Preparation::Parallels { .. }
+            | Preparation::Libvirt { .. }
+            | Preparation::Vmware { .. } => Family::Machine,
+            Preparation::Hyperv { .. } => Family::Hyperv,
+            Preparation::Command { .. } => Family::Command,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), Error> {
         let ok = match self {
-            Preparation::Mysql(d) | Preparation::Postgres(d) => d.is_valid(),
-            Preparation::Virtualbox { machine } => {
+            Preparation::Redis(d) => d.is_valid(),
+            Preparation::Sqlserver(d) => {
+                if !databases::is_local(&d.host) || !cfg!(windows) {
+                    return Err(failed(&self.label(), Reason::Unsupported, ""));
+                }
+                !d.database.trim().is_empty() && d.is_valid()
+            }
+            Preparation::Mysql(d)
+            | Preparation::Postgres(d)
+            | Preparation::Mongodb(d)
+            | Preparation::Firebird(d) => !d.database.trim().is_empty() && d.is_valid(),
+            Preparation::Sqlite { file } => file.is_absolute(),
+            Preparation::Vmware { file } => {
+                file.is_absolute()
+                    && file
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("vmx"))
+            }
+            Preparation::Virtualbox { machine }
+            | Preparation::Parallels { machine }
+            | Preparation::Libvirt { machine }
+            | Preparation::Hyperv { machine } => {
                 !machine.trim().is_empty()
                     && !machine.starts_with('-')
                     && !machine.chars().any(char::is_control)
@@ -157,75 +212,12 @@ impl Preparation {
     pub fn check(&self) -> Result<(), Error> {
         self.validate()?;
         let go = AtomicBool::new(false);
-        match self {
-            Preparation::Mysql(d) | Preparation::Postgres(d) => {
-                let dir = tempfile::tempdir()?;
-                self.dump(d, &dir.path().join("essai"), true, &go)
-            }
-            Preparation::Virtualbox { machine } => self.machine(machine, &go).map(drop),
-            Preparation::Command { .. } => Ok(()),
+        match self.family() {
+            Family::Database => self.check_database(&go),
+            Family::Machine => self.machine(&go).map(drop),
+            Family::Hyperv => self.hyperv(None, &go),
+            Family::Command => Ok(()),
         }
-    }
-
-    fn dump(
-        &self,
-        d: &Database,
-        to: &Path,
-        structure_only: bool,
-        cancel: &AtomicBool,
-    ) -> Result<(), Error> {
-        let mysql = matches!(self, Preparation::Mysql(_));
-        let (names, mut args): (&[&str], Vec<OsString>) = if mysql {
-            let options = [
-                "--single-transaction",
-                "--quick",
-                "--routines",
-                "--events",
-                "--triggers",
-                "--hex-blob",
-                "--no-tablespaces",
-            ];
-            (
-                &["mysqldump", "mariadb-dump"],
-                options.iter().map(Into::into).collect(),
-            )
-        } else {
-            // Jamais de question : personne n'est là pour y répondre.
-            let options = ["--format=custom", "--no-password"];
-            (&["pg_dump"], options.iter().map(Into::into).collect())
-        };
-        args.extend(d.address().into_iter().map(Into::into));
-        let user = if mysql { "--user=" } else { "--username=" };
-        if !d.user.is_empty() {
-            args.push(format!("{user}{}", d.user).into());
-        }
-        if structure_only {
-            let only = if mysql { "--no-data" } else { "--schema-only" };
-            args.push(only.into());
-        }
-        // L'outil écrit lui-même le fichier : l'encodage reste le sien.
-        let mut file = OsString::from(if mysql { "--result-file=" } else { "--file=" });
-        file.push(to);
-        args.push(file);
-        if mysql {
-            args.push("--databases".into());
-            args.push((&d.database).into());
-        } else {
-            args.push(format!("--dbname={}", d.database).into());
-        }
-        let limit = if structure_only { CHECK } else { BEFORE };
-        self.program(names, &args, limit, cancel)?;
-        if fs::metadata(to).map_or(0, |m| m.len()) == 0 {
-            return Err(failed(&self.label(), Reason::Failed, "export vide"));
-        }
-        Ok(())
-    }
-
-    fn machine(&self, name: &str, cancel: &AtomicBool) -> Result<Machine, Error> {
-        let args = ["showvminfo", name, "--machinereadable"].map(OsString::from);
-        let said = self.program(&["VBoxManage"], &args, CHECK, cancel)?;
-        Machine::read(&said)
-            .ok_or_else(|| failed(&self.label(), Reason::Failed, "réponse inattendue"))
     }
 
     /// Lance le premier de ces programmes qui existe, et rend ce qu'il a dit.
@@ -236,10 +228,7 @@ impl Preparation {
         limit: Duration,
         cancel: &AtomicBool,
     ) -> Result<String, Error> {
-        let Some(path) = names.iter().find_map(|n| find(n)) else {
-            return Err(failed(&self.label(), Reason::ProgramMissing, names[0]));
-        };
-        let mut c = Command::new(path);
+        let mut c = self.tool(names)?;
         c.args(args);
         self.call(c, limit, cancel)
     }
@@ -263,7 +252,7 @@ impl Preparation {
         let mut c = {
             let mut c = Command::new("/bin/sh");
             c.arg("-ec").arg(lines.join("\n"));
-            c.env("PATH", search_path());
+            c.env("PATH", tools::search_path());
             c
         };
         #[cfg(windows)]
@@ -305,53 +294,9 @@ impl Preparation {
     }
 }
 
-/// Ce que VirtualBox dit d'une machine.
-#[derive(Debug, PartialEq, Eq)]
-struct Machine {
-    state: String,
-    /// Dossier de la machine, puis ses disques rangés ailleurs.
-    places: Vec<PathBuf>,
-}
-
-impl Machine {
-    fn read(said: &str) -> Option<Self> {
-        let value = |v: &str| {
-            let v = v.trim().trim_matches('"');
-            // VirtualBox double les barres inversées sous Windows.
-            v.replace("\\\\", "\\")
-        };
-        let (mut state, mut folder, mut disks) = (None, None, Vec::new());
-        for (key, v) in said.lines().filter_map(|l| l.split_once('=')) {
-            let v = value(v);
-            match key.trim().trim_matches('"') {
-                "VMState" => state = Some(v),
-                "CfgFile" => folder = Path::new(&v).parent().map(Path::to_owned),
-                "SnapFldr" if Path::new(&v).is_absolute() && Path::new(&v).is_dir() => {
-                    disks.push(v.into())
-                }
-                _ => {
-                    let p = PathBuf::from(&v);
-                    let kind = p.extension().and_then(OsStr::to_str).map(str::to_lowercase);
-                    if p.is_absolute() && kind.is_some_and(|k| DISKS.contains(&k.as_str())) {
-                        disks.push(p);
-                    }
-                }
-            }
-        }
-        let folder = folder.filter(|f| f.is_absolute())?;
-        disks.retain(|d| !d.starts_with(&folder));
-        disks.sort();
-        disks.dedup();
-        Some(Self {
-            state: state?,
-            places: std::iter::once(folder).chain(disks).collect(),
-        })
-    }
-}
-
 /// Ce qu'il faut défaire après la sauvegarde.
 enum Undo {
-    Start(Preparation, String),
+    Start(Preparation),
     Command(Preparation, String),
 }
 
@@ -398,40 +343,41 @@ impl Prepared {
     pub fn before(&mut self, all: &[Preparation], cancel: &AtomicBool) -> Result<(), Error> {
         for p in all {
             p.validate()?;
-            match p {
-                Preparation::Mysql(d) | Preparation::Postgres(d) => {
-                    let to = self.file(d, p)?;
-                    p.dump(d, &to, false, cancel)?;
-                }
-                Preparation::Virtualbox { machine } => {
-                    let m = p.machine(machine, cancel)?;
-                    match m.state.as_str() {
-                        "running" | "paused" => {
+            match p.family() {
+                Family::Database => p.export(self, cancel)?,
+                Family::Hyperv => p.hyperv(Some(&self.folder), cancel)?,
+                Family::Machine => {
+                    let mut m = p.machine(cancel)?;
+                    match &m.state {
+                        machines::State::Running => {
                             // Noté d'abord : l'arrêt peut être coupé après son effet.
-                            self.undo.push(Undo::Start(p.clone(), machine.clone()));
-                            let args = ["controlvm", machine, "savestate"].map(OsString::from);
-                            p.program(&["VBoxManage"], &args, BEFORE, cancel)?;
+                            self.undo.push(Undo::Start(p.clone()));
+                            p.pause(&m, cancel)?;
+                            // Ce qui se lit peut changer une fois arrêtée.
+                            m = p.machine(cancel)?;
                         }
-                        "poweroff" | "aborted" | "aborted-saved" | "saved" => {}
-                        other => return Err(failed(&p.label(), Reason::Failed, other)),
+                        machines::State::Stopped => {}
+                        machines::State::Other(s) => {
+                            return Err(failed(&p.label(), Reason::Failed, s.as_str()))
+                        }
                     }
+                    m.fetch(p, self, cancel)?;
                     self.places.extend(m.places);
                 }
-                Preparation::Command { before, after } => {
-                    self.undo.push(Undo::Command(p.clone(), after.clone()));
-                    p.shell(before, &self.folder, BEFORE, cancel)?;
+                Family::Command => {
+                    if let Preparation::Command { before, after } = p {
+                        self.undo.push(Undo::Command(p.clone(), after.clone()));
+                        p.shell(before, &self.folder, BEFORE, cancel)?;
+                    }
                 }
             }
         }
         Ok(())
     }
 
-    fn file(&self, d: &Database, p: &Preparation) -> Result<PathBuf, Error> {
-        let end = match p {
-            Preparation::Mysql(_) => "sql",
-            _ => "dump",
-        };
-        let base = folder_name(&d.database)?;
+    /// Nouveau fichier d'export, jamais un qui existe.
+    fn file(&self, name: &str, end: &str) -> Result<PathBuf, Error> {
+        let base = folder_name(name)?;
         // La même base sur deux serveurs ne doit pas s'écraser.
         let names = std::iter::once(format!("{base}.{end}"))
             .chain((2..).map(|n| format!("{base} ({n}).{end}")));
@@ -466,7 +412,7 @@ impl Prepared {
         let mut first = None;
         for u in self.undo.iter().rev() {
             let result = match u {
-                Undo::Start(p, machine) => restart(p, machine, &go),
+                Undo::Start(p) => p.restart(&go),
                 Undo::Command(p, after) => p.shell(after, &self.folder, AFTER, &go),
             };
             if let Err(e) = result {
@@ -480,42 +426,6 @@ impl Prepared {
         }
         first.or(cleaned.err().map(Error::from))
     }
-}
-
-/// Repart sans fenêtre : il n'y a peut-être personne devant l'ordinateur.
-fn restart(p: &Preparation, machine: &str, go: &AtomicBool) -> Result<(), Error> {
-    // L'arrêt demandé a pu échouer : une machine en marche n'est pas une erreur.
-    if p.machine(machine, go).is_ok_and(|m| m.state == "running") {
-        return Ok(());
-    }
-    let args = ["startvm", machine, "--type", "headless"].map(OsString::from);
-    #[cfg(target_os = "linux")]
-    if let Some((c, program)) = outside().zip(find("VBoxManage")) {
-        let mut c = c;
-        c.arg(program).args(&args);
-        return p.call(c, AFTER, go).map(drop);
-    }
-    p.program(&["VBoxManage"], &args, AFTER, go).map(drop)
-}
-
-/// Sous Linux, le service interdit à ce qu'il lance de gagner des droits, et
-/// VirtualBox en a besoin pour démarrer une machine. Le gestionnaire de la
-/// session de la personne la démarre alors, avec les droits de celle-ci.
-#[cfg(target_os = "linux")]
-fn outside() -> Option<Command> {
-    use std::os::unix::fs::MetadataExt;
-    let status = fs::read_to_string("/proc/self/status").ok()?;
-    let limited = |l: &str| l.strip_prefix("NoNewPrivs:").map(str::trim) == Some("1");
-    if !status.lines().any(limited) {
-        return None;
-    }
-    let runtime = format!("/run/user/{}", fs::metadata("/proc/self").ok()?.uid());
-    let mut c = Command::new("/usr/bin/systemd-run");
-    c.args(["--user", "--quiet", "--collect", "--wait", "--pipe"])
-        // La machine doit survivre à la commande qui l'a démarrée.
-        .args(["--property=KillMode=process", "--"])
-        .env("XDG_RUNTIME_DIR", runtime);
-    Some(c)
 }
 
 fn file_name(p: &Path) -> String {
@@ -542,226 +452,6 @@ fn create_private(folder: &Path) -> io::Result<()> {
         b.mode(0o700);
     }
     b.create(folder)
-}
-
-enum Stop {
-    Cancelled,
-    TooLong,
-    Io(io::Error),
-}
-
-impl From<io::Error> for Stop {
-    fn from(e: io::Error) -> Self {
-        Stop::Io(e)
-    }
-}
-
-/// Lance un programme sans entrée, et garde la fin de ce qu'il dit.
-fn call(
-    c: &mut Command,
-    limit: Duration,
-    cancel: &AtomicBool,
-) -> Result<(ExitStatus, String), Stop> {
-    c.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        c.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        c.creation_flags(CREATE_NO_WINDOW);
-    }
-    let mut child = c.spawn()?;
-    let said = Arc::new(Mutex::new(Vec::new()));
-    let readers = [
-        child.stdout.take().map(|o| listen(o, &said)),
-        child.stderr.take().map(|o| listen(o, &said)),
-    ];
-    let started = Instant::now();
-    let status = loop {
-        if let Some(s) = child.try_wait()? {
-            break s;
-        }
-        let stop = if cancel.load(Ordering::Relaxed) {
-            Some(Stop::Cancelled)
-        } else {
-            (started.elapsed() > limit).then_some(Stop::TooLong)
-        };
-        if let Some(why) = stop {
-            end(&mut child);
-            return Err(why);
-        }
-        thread::sleep(Duration::from_millis(50));
-    };
-    // Un programme laissé en arrière-plan peut garder la sortie ouverte.
-    let ended = Instant::now();
-    while ended.elapsed() < Duration::from_secs(1)
-        && readers.iter().flatten().any(|r| !r.is_finished())
-    {
-        thread::sleep(Duration::from_millis(5));
-    }
-    let said = said.lock().unwrap_or_else(PoisonError::into_inner);
-    Ok((status, String::from_utf8_lossy(&said).into_owned()))
-}
-
-fn listen(
-    mut from: impl Read + Send + 'static,
-    said: &Arc<Mutex<Vec<u8>>>,
-) -> thread::JoinHandle<()> {
-    let said = Arc::clone(said);
-    thread::spawn(move || {
-        let mut buffer = [0; 4096];
-        while let Ok(n @ 1..) = from.read(&mut buffer) {
-            let mut all = said.lock().unwrap_or_else(PoisonError::into_inner);
-            all.extend_from_slice(&buffer[..n]);
-            // La description d'une machine est longue ; un bavardage sans fin, non.
-            let extra = all.len().saturating_sub(SAID * 100);
-            all.drain(..extra);
-        }
-    })
-}
-
-/// Arrête un programme et tout ce qu'il a lancé.
-fn end(child: &mut Child) {
-    let id = child.id();
-    let quiet = |program: &Path, args: &[&str]| {
-        let mut c = Command::new(program);
-        c.args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        let _ = c.status();
-    };
-    #[cfg(unix)]
-    {
-        let group = format!("-{id}");
-        quiet(Path::new("/bin/kill"), &["-TERM", "--", &group]);
-        for _ in 0..30 {
-            if matches!(child.try_wait(), Ok(Some(_))) {
-                return;
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-        quiet(Path::new("/bin/kill"), &["-KILL", "--", &group]);
-    }
-    #[cfg(windows)]
-    {
-        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-        let program = Path::new(&root).join("System32").join("taskkill.exe");
-        quiet(&program, &["/T", "/F", "/PID", &id.to_string()]);
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-}
-
-fn tail(text: &str, max: usize) -> &str {
-    let skip = text.chars().count().saturating_sub(max);
-    text.char_indices()
-        .nth(skip)
-        .map_or("", |(i, _)| &text[i..])
-}
-
-/// Cherche un outil dans le PATH, puis où ses installateurs le mettent. Le
-/// service démarre avec un PATH très court.
-fn find(name: &str) -> Option<PathBuf> {
-    let file = if cfg!(windows) {
-        format!("{name}.exe")
-    } else {
-        name.to_owned()
-    };
-    folders()
-        .into_iter()
-        .map(|d| d.join(&file))
-        .find(|p| p.is_file())
-}
-
-#[cfg(unix)]
-fn search_path() -> OsString {
-    std::env::join_paths(folders()).unwrap_or_default()
-}
-
-fn folders() -> Vec<PathBuf> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    // Jamais le dossier courant, que le PATH peut désigner par un vide.
-    let mut all: Vec<PathBuf> = std::env::split_paths(&path)
-        .filter(|p| p.is_absolute())
-        .collect();
-    #[cfg(unix)]
-    let known = [
-        "/usr/local/bin",
-        "/usr/bin",
-        "/bin",
-        "/usr/sbin",
-        "/sbin",
-        "/opt/homebrew/bin",
-        "/usr/local/mysql/bin",
-        "/opt/local/bin",
-        "/Applications/Postgres.app/Contents/Versions/latest/bin",
-        "/opt/homebrew/opt/*/bin",
-        "/usr/local/opt/*/bin",
-        "/Library/PostgreSQL/*/bin",
-    ]
-    .map(PathBuf::from);
-    #[cfg(windows)]
-    let known: Vec<PathBuf> = {
-        let programs =
-            std::env::var_os("ProgramFiles").unwrap_or_else(|| "C:\\Program Files".into());
-        let programs = Path::new(&programs);
-        [
-            "Oracle\\VirtualBox",
-            "PostgreSQL\\*\\bin",
-            "MySQL\\*\\bin",
-            "MariaDB*\\bin",
-        ]
-        .iter()
-        .map(|p| programs.join(p))
-        .chain(["C:\\xampp\\mysql\\bin".into()])
-        .collect()
-    };
-    for k in known {
-        for p in expand(&k) {
-            if !all.contains(&p) {
-                all.push(p);
-            }
-        }
-    }
-    all
-}
-
-/// Remplace la partie qui finit par `*`, la plus récente version en premier :
-/// un vieil outil refuse une base plus récente que lui.
-fn expand(path: &Path) -> Vec<PathBuf> {
-    let parts: Vec<_> = path.components().collect();
-    let star = parts
-        .iter()
-        .position(|c| c.as_os_str().to_string_lossy().ends_with('*'));
-    let Some(i) = star else {
-        return vec![path.to_owned()];
-    };
-    let base: PathBuf = parts[..i].iter().collect();
-    let rest: PathBuf = parts[i + 1..].iter().collect();
-    let start = parts[i].as_os_str().to_string_lossy();
-    let start = start.trim_end_matches('*');
-    let mut names: Vec<String> = fs::read_dir(&base)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| n.starts_with(start))
-        .collect();
-    names.sort_by_key(|n| std::cmp::Reverse(version(n)));
-    names.iter().map(|n| base.join(n).join(&rest)).collect()
-}
-
-fn version(name: &str) -> Vec<u32> {
-    name.split(|c: char| !c.is_ascii_digit())
-        .filter_map(|n| n.parse().ok())
-        .collect()
 }
 
 #[cfg(test)]
@@ -794,37 +484,5 @@ mod tests {
         let vm = |m: &str| Preparation::Virtualbox { machine: m.into() };
         assert!(vm("-x").validate().is_err());
         assert!(vm("Serveur web").validate().is_ok());
-    }
-
-    #[test]
-    fn newest_tools_come_first() {
-        let d = tempfile::tempdir().unwrap();
-        for v in ["9.6", "17", "16"] {
-            fs::create_dir_all(d.path().join(v)).unwrap();
-        }
-        let found = expand(&d.path().join("*").join("bin"));
-        let want = ["17", "16", "9.6"].map(|v| d.path().join(v).join("bin"));
-        assert_eq!(found, want);
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn reads_what_virtualbox_says() {
-        let said = "name=\"Web\"\nCfgFile=\"/vm/Web/Web.vbox\"\nSnapFldr=\"/vm/Web/Snapshots\"\nVMState=\"running\"\n\
-                    \"SATA-0-0\"=\"/vm/Web/Web.vdi\"\n\"SATA-1-0\"=\"/autre/Données.VMDK\"\n\
-                    \"IDE-0-0\"=\"/iso/debian.iso\"\n\"IDE-1-0\"=\"none\"\n";
-        let m = Machine::read(said).unwrap();
-        assert_eq!(m.state, "running");
-        assert_eq!(
-            m.places,
-            [PathBuf::from("/vm/Web"), "/autre/Données.VMDK".into()]
-        );
-        assert_eq!(Machine::read("bonjour"), None);
-    }
-
-    #[test]
-    fn keeps_only_the_end_of_a_message() {
-        assert_eq!(tail("abcé", 2), "cé");
-        assert_eq!(tail("ab", 5), "ab");
     }
 }

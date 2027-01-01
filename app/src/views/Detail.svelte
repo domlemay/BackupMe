@@ -17,11 +17,11 @@
 
   let {
     row,
-    windows,
+    os,
     onback,
     onedit,
     onrecover,
-  }: { row: Row; windows: boolean; onback: () => void; onedit: () => void; onrecover: () => void } = $props();
+  }: { row: Row; os: string; onback: () => void; onedit: () => void; onrecover: () => void } = $props();
   const d = t.detail;
 
   let draft = $state.raw<Options | null>(null);
@@ -202,7 +202,7 @@
       {:else}<p>{t.home.never}</p>{/if}
       {#if last}<Missing problems={last.problems} />{/if}
       <Copies {row} />
-      <Preparations {row} {windows} />
+      <Preparations {row} {os} />
     </section>
 
     <aside>

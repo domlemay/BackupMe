@@ -9,6 +9,7 @@ Cette page décrit la version actuelle de BackupMe, écran par écran. Elle gran
 - **Historique** montre tout ce qui a été fait, et si cela a réussi.
 - **Réglages** règle la vitesse et les alertes, et montre si le service fonctionne.
 - **Aide** contient les pages que vous lisez maintenant. Elles sont incluses dans l'application et se lisent sans connexion Internet.
+- **Mise à jour** apparaît sous **Aide** seulement quand une nouvelle version est prête.
 
 La fenêtre s'affiche en français si votre système est en français, et en anglais dans les autres cas.
 
@@ -191,16 +192,25 @@ Chaque copie s'ouvre comme la sauvegarde principale : dans **Restaurer**, choisi
 Une base de données ou une machine virtuelle en marche change sans arrêt. Copier ses fichiers tels quels donne souvent une copie inutilisable. Dans **Détails**, la section **Bases de données et machines virtuelles** règle ce problème.
 
 1. Cliquez sur **Ajouter** et choisissez le type.
-2. Écrivez le nom de la base ou de la machine, comme il apparaît dans son programme.
+2. Écrivez le nom de la base ou de la machine, comme il apparaît dans son programme. Pour SQLite et VMware, choisissez plutôt son fichier. Redis n'a besoin d'aucun nom.
 3. Cliquez sur **Vérifier et ajouter**. BackupMe s'assure qu'il la trouve, sans rien changer.
 
-![La section Bases de données et machines virtuelles, avec une base MySQL et une machine VirtualBox](../images/fr/preparations.webp)
+![La section Bases de données et machines virtuelles, avec une base MySQL, une machine VirtualBox et la liste des types](../images/fr/preparations.webp)
 
 | Type | Ce que BackupMe fait à chaque sauvegarde |
 | --- | --- |
 | MySQL ou MariaDB | Exporte la base dans un fichier `.sql`, sans l'arrêter |
 | PostgreSQL | Exporte la base dans un fichier `.dump`, sans l'arrêter |
+| SQL Server, sous Windows | Exporte la base dans un fichier `.bak`, sans l'arrêter. Le serveur doit être sur cet ordinateur |
+| MongoDB | Exporte la base dans un fichier `.archive`, sans l'arrêter |
+| SQLite | Fait une copie complète du fichier, même pendant qu'un programme l'utilise |
+| Redis ou Valkey | Exporte toutes les données du serveur dans un fichier `.rdb`, sans l'arrêter |
+| Firebird | Exporte la base dans un fichier `.fbk`, sans l'arrêter |
 | VirtualBox | Met la machine en pause si elle est en marche, copie son dossier et ses disques, puis la redémarre sans fenêtre. Pour la revoir, cliquez sur **Afficher** dans VirtualBox |
+| VMware Workstation ou Fusion | Comme VirtualBox. Ouvrez la machine dans VMware pour la revoir |
+| Parallels, sur un Mac | Met la machine en pause si elle est en marche, copie son dossier et ses disques, puis la redémarre |
+| KVM ou QEMU, sous Linux | Comme Parallels, avec en plus la description de la machine dans un fichier `.xml`. Pour virt-manager et GNOME Machines |
+| Hyper-V, sous Windows | Exporte la machine au complet, sans l'arrêter |
 | Vos commandes | Lance vos commandes avant la copie, puis celles d'après, même si la copie échoue |
 
 Si une de ces étapes échoue avant la copie, la sauvegarde s'arrête et BackupMe vous avertit. Il ne garde jamais un vieil export en vous laissant croire qu'il est récent.
@@ -208,6 +218,21 @@ Si une de ces étapes échoue avant la copie, la sauvegarde s'arrête et BackupM
 Les exports passent par le dossier `BackupMe exports` de votre dossier personnel, et en sont effacés une fois copiés. Prévoyez assez de place sur l'ordinateur pour le plus gros.
 
 > **À savoir :** ces programmes tournent avec vos droits ordinaires. Une sauvegarde qui en utilise ne copie donc pas les fichiers ouverts, même si ce réglage est activé. Gardez les fichiers d'Outlook dans une autre sauvegarde.
+
+#### Ce que certains types demandent
+
+- **SQL Server :** votre compte Windows doit avoir le droit de sauvegarder la base. Dans **Autre utilisateur ou autre serveur**, écrivez le nom de l'instance, comme `.\SQLEXPRESS`. Sans nom, BackupMe utilise l'instance par défaut.
+- **MongoDB :** installez les outils gratuits « MongoDB Database Tools », séparés du serveur.
+- **Firebird :** écrivez le chemin ou l'alias de la base, puis l'adresse `localhost` si un serveur la tient ouverte.
+- **Hyper-V :** ajoutez votre compte au groupe « Administrateurs Hyper-V » de Windows, puis rouvrez votre session. L'ordinateur doit avoir la place pour une copie complète de la machine.
+- **Parallels :** ses commandes peuvent demander l'édition Pro ou Business.
+- **KVM :** votre compte doit pouvoir gérer les machines, comme les membres du groupe `libvirt`. Seuls les disques gardés dans des fichiers sont pris en charge.
+
+#### Oracle, UTM et les autres
+
+- **Oracle :** ses exports s'écrivent dans un dossier du serveur, que seul un administrateur d'Oracle peut choisir. Demandez-lui un export régulier avec `expdp`, puis cochez ce dossier dans votre sauvegarde.
+- **UTM, sur un Mac :** ses commandes ne marchent pas quand votre session est fermée. Arrêtez la machine, puis cochez son fichier `.utm` dans la sauvegarde.
+- **Tout autre produit** qui a une commande d'export passe par **Vos commandes**.
 
 #### Si la base demande un mot de passe
 
@@ -217,13 +242,24 @@ BackupMe ne demande et ne garde aucun mot de passe de base de données. Il se ra
 - **MariaDB, sous macOS et Linux :** créez le fichier `.my.cnf` dans votre dossier personnel, avec les lignes `[client]`, `user=NOM` et `password=MOT_DE_PASSE`. Lancez ensuite `chmod 600 ~/.my.cnf`.
 - **PostgreSQL :** ajoutez la ligne `localhost:5432:BASE:NOM:MOT_DE_PASSE` au fichier `~/.pgpass`, puis lancez `chmod 600 ~/.pgpass`. Sous Windows, le fichier est `%APPDATA%\postgresql\pgpass.conf`. Dans **Autre utilisateur ou autre serveur**, écrivez aussi le nom d'utilisateur et l'adresse `localhost`.
 
+- **MongoDB, Redis et Firebird :** dans votre dossier personnel, créez un dossier `.backupme`, puis un fichier nommé `mongodb`, `redis` ou `firebird`, sans extension. Écrivez-y le mot de passe seul, sur une ligne. Sous macOS et Linux, lancez ensuite `chmod 600 ~/.backupme/*`. Écrivez le nom d'utilisateur dans **Autre utilisateur ou autre serveur**.
+- **SQL Server et SQLite :** il n'y a rien à faire. SQL Server reconnaît votre compte Windows.
+
 #### Remettre une base ou une machine en place
 
 Récupérez d'abord son fichier ou son dossier dans **Restaurer**, comme n'importe quel autre. Ensuite :
 
 - **MySQL ou MariaDB :** `mysql < boutique.sql`. Les tables du même nom sont remplacées.
 - **PostgreSQL :** `pg_restore --create -d postgres boutique.dump`. Si la base existe encore, renommez-la d'abord.
+- **SQL Server :** dans SQL Server Management Studio, choisissez **Restaurer la base de données**, puis le fichier `.bak`. Mettez-le d'abord dans un dossier que SQL Server peut lire.
+- **MongoDB :** `mongorestore --archive=boutique.archive`.
+- **SQLite :** fermez le programme, puis remettez le fichier à sa place. Effacez les fichiers du même nom qui finissent par `-wal` et `-shm`.
+- **Redis :** arrêtez le serveur, remplacez son fichier `dump.rdb`, puis redémarrez-le. Si le mode « append only » est activé, suivez plutôt la documentation de Redis.
+- **Firebird :** `gbak -c boutique.fbk localhost:/chemin/boutique.fdb`, vers un fichier qui n'existe pas encore.
 - **VirtualBox :** dans le menu **Machine**, choisissez **Ajouter**, puis le fichier `.vbox` du dossier restauré.
+- **VMware et Parallels :** ouvrez le fichier `.vmx` ou `.pvm` restauré.
+- **KVM :** remettez les disques à l'endroit écrit dans le fichier `.xml`, puis lancez `virsh define machine.xml`.
+- **Hyper-V :** dans le Gestionnaire Hyper-V, choisissez **Importer un ordinateur virtuel**, puis le dossier restauré.
 
 Faites cet essai une fois, sur un autre ordinateur si possible, avant de compter sur la sauvegarde.
 
@@ -232,7 +268,7 @@ Faites cet essai une fois, sur un autre ordinateur si possible, avant de compter
 Chaque ligne se lance si la précédente a réussi. Ce que vous écrivez dans le dossier `BACKUPME_EXPORT` est sauvegardé, puis effacé. Par exemple, sous macOS ou Linux :
 
 ```
-sqlite3 ~/boutique.db ".backup '$BACKUPME_EXPORT/boutique.db'"
+influx backup "$BACKUPME_EXPORT/influx"
 ```
 
 Sous Windows, ce dossier s'écrit `%BACKUPME_EXPORT%`. Les commandes d'avant ont 4 heures pour finir, et celles d'après, 30 minutes.
@@ -334,7 +370,9 @@ Retirez ensuite BackupMe de l'ancien ordinateur. Deux ordinateurs ne doivent pas
 
 ## Mettre BackupMe à jour
 
-Une fois par jour, BackupMe demande à GitHub le numéro de la dernière version. Quand il y en a une nouvelle, **Mes sauvegardes** et **Réglages** l'affichent. Cliquez sur **Installer** : BackupMe vérifie la signature du fichier, l'installe, puis se rouvre. Il refuse pendant une sauvegarde.
+Une fois par jour, BackupMe demande à GitHub le numéro de la dernière version. Quand il y en a une nouvelle, le bouton **Mise à jour** apparaît dans le menu de gauche. Cliquez dessus, puis sur **Installer** : BackupMe vérifie la signature du fichier, l'installe, puis se rouvre. Il refuse pendant une sauvegarde.
+
+![Le bouton Mise à jour dans le menu de gauche, et la fenêtre qui propose d'installer la nouvelle version](../images/fr/mise-a-jour.webp)
 
 Dans **Réglages**, sous **Mises à jour**, vous pouvez chercher tout de suite ou arrêter la recherche automatique.
 
