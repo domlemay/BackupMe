@@ -188,8 +188,15 @@ fn main() -> Outcomes<()> {
             },
         )
         .map_err(text)?;
+        // Nouveau fichier : restic ne relit pas celui qui n'a pas changé.
+        let _new = fs::File::options()
+            .write(true)
+            .create_new(true)
+            .share_mode(0)
+            .open(root.join("moi").join("b.txt"))?;
         let ordinary = run()?;
         assert_eq!(ordinary.outcome, Outcome::Incomplete, "{ordinary:?}");
+        assert_eq!(ordinary.problems.count, 1, "{ordinary:?}");
         println!("Commande sans droits d'administrateur : {ordinary:?}");
         tasks(Command::Withdraw { id: b.id })?;
         return Ok(());
