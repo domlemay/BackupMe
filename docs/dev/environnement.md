@@ -96,6 +96,17 @@ node scripts/check-docs.mjs
 cd app && npm run build
 ```
 
+Les essais avec un vrai produit ne font rien sans leur variable. Le contenu d'essai est effacé, puis recréé. `.github/workflows/ci.yml` montre comment préparer chacun.
+
+| Variable | Valeur |
+| --- | --- |
+| `BACKUPME_MYSQL`, `BACKUPME_POSTGRES`, `BACKUPME_MONGODB` | Nom d'une base d'essai |
+| `BACKUPME_REDIS` | `1`, avec un serveur local sans mot de passe |
+| `BACKUPME_FIREBIRD` | Chemin d'une base à créer. Le mot de passe de SYSDBA est dans `~/.backupme/firebird` |
+| `BACKUPME_LIBVIRT` | Nom d'une machine en marche, avec un disque `<nom>.qcow2` |
+| `BACKUPME_SQLSERVER` | Nom du serveur, sous Windows |
+| `BACKUPME_HYPERV` | Nom d'une machine, sous Windows |
+
 Sans `--include-ignored`, les tests qui demandent restic sont sautés.
 
 `cargo run -p backupme-service --example parcours -- <dossier>` essaie le service en place, du lancement à l'horaire. Il lui faut environ deux minutes.

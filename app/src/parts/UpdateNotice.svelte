@@ -8,7 +8,7 @@
 
 {#if update.found?.version}
   <section class="notice wrap">
-    <Icon name="restore" size={26} />
+    <Icon name="download" size={26} />
     <div class="grow">
       <strong>{u.found(update.found.version)}</strong>
       <span>{u.help}</span>

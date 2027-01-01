@@ -230,6 +230,22 @@ async fn pick_folder(app: AppHandle) -> Result<Option<PathBuf>, Error> {
     .await
 }
 
+/// Choisit un fichier, limité à une sorte si `extension` est donnée.
+#[tauri::command]
+async fn pick_file(app: AppHandle, extension: Option<String>) -> Result<Option<PathBuf>, Error> {
+    work(app, move |app, _| {
+        let mut dialog = app.dialog().file();
+        if let Some(e) = &extension {
+            dialog = dialog.add_filter(format!(".{e}"), &[e.as_str()]);
+        }
+        dialog
+            .blocking_pick_file()
+            .map(|p| p.into_path().map_err(other))
+            .transpose()
+    })
+    .await
+}
+
 #[tauri::command]
 async fn destination(
     app: AppHandle,
@@ -843,6 +859,7 @@ fn main() {
             measure,
             stop_measures,
             pick_folder,
+            pick_file,
             destination,
             server_fingerprint,
             reconnect,

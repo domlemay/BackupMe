@@ -35,7 +35,8 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 | Chemins d'une liste de copies lisibles validés avant toute lecture ou écriture | `plain.rs` |
 | Commandes et outils choisis par la personne lancés avec ses droits ordinaires, jamais avec ceux des fichiers ouverts | `preparation.rs`, `backups.rs`, `tasks.rs` |
 | Nom de base ou de machine refusé s'il peut devenir une option | `preparation.rs` |
-| Mot de passe de base de données jamais demandé ni gardé | `preparation.rs` |
+| Mot de passe de base de données jamais demandé ni gardé. Un fichier `~/.backupme/` lisible par d'autres est refusé (macOS, Linux) | `preparation/databases.rs` |
+| Nom de machine ou de base jamais placé tel quel dans un script PowerShell ou du SQL | `preparation/` |
 | Réglages `RESTIC_*` de l'ordinateur ignorés | `restic.rs` |
 | Empreinte SHA-256 de restic vérifiée au téléchargement | `scripts/fetch-restic.mjs` |
 | Mise à jour installée seulement si sa signature répond à la clé publique de l'application. La clé privée n'est que dans les secrets GitHub et chez le responsable | `update.rs`, `publier.yml` |

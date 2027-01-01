@@ -9,6 +9,7 @@ This page describes the current version of BackupMe, screen by screen. It will g
 - **History** shows everything that was done, and whether it worked.
 - **Settings** controls speed and alerts, and shows whether the service is running.
 - **Help** contains the pages you are reading now. They are included in the application and can be read offline.
+- **Update** appears under **Help** only when a new version is ready.
 
 The window is in French if your system is in French, and in English otherwise.
 
@@ -191,16 +192,25 @@ Every copy opens like the main backup: in **Restore**, choose **Open another bac
 A running database or virtual machine changes all the time. Copying its files as they are often gives a copy that cannot be used. In **Details**, the **Databases and virtual machines** section solves this.
 
 1. Click **Add** and choose the type.
-2. Type the name of the database or machine, as its own program shows it.
+2. Type the name of the database or machine, as its own program shows it. For SQLite and VMware, choose its file instead. Redis needs no name.
 3. Click **Check and add**. BackupMe makes sure it can find it, without changing anything.
 
-![The Databases and virtual machines section, with a MySQL database and a VirtualBox machine](../images/en/preparations.webp)
+![The Databases and virtual machines section, with a MySQL database, a VirtualBox machine and the list of types](../images/en/preparations.webp)
 
 | Type | What BackupMe does at each backup |
 | --- | --- |
 | MySQL or MariaDB | Exports the database to an `.sql` file, without stopping it |
 | PostgreSQL | Exports the database to a `.dump` file, without stopping it |
+| SQL Server, on Windows | Exports the database to a `.bak` file, without stopping it. The server must be on this computer |
+| MongoDB | Exports the database to an `.archive` file, without stopping it |
+| SQLite | Makes a complete copy of the file, even while a program is using it |
+| Redis or Valkey | Exports all the data on the server to an `.rdb` file, without stopping it |
+| Firebird | Exports the database to an `.fbk` file, without stopping it |
 | VirtualBox | Pauses the machine if it is running, copies its folder and disks, then starts it again without a window. To see it again, click **Show** in VirtualBox |
+| VMware Workstation or Fusion | Same as VirtualBox. Open the machine in VMware to see it again |
+| Parallels, on a Mac | Pauses the machine if it is running, copies its folder and disks, then starts it again |
+| KVM or QEMU, on Linux | Same as Parallels, plus the machine's description in an `.xml` file. For virt-manager and GNOME Boxes |
+| Hyper-V, on Windows | Exports the machine in full, without stopping it |
 | Your commands | Runs your commands before the copy, then the ones for after, even if the copy fails |
 
 If one of these steps fails before the copy, the backup stops and BackupMe warns you. It never keeps an old export while letting you believe it is recent.
@@ -208,6 +218,21 @@ If one of these steps fails before the copy, the backup stops and BackupMe warns
 Exports go through the `BackupMe exports` folder in your home folder, and are deleted from it once copied. Keep enough space on the computer for the largest one.
 
 > **Good to know:** these programs run with your ordinary rights. A backup that uses them therefore does not copy open files, even if that setting is on. Keep Outlook's files in another backup.
+
+#### What some types need
+
+- **SQL Server:** your Windows account must be allowed to back up the database. Under **Another user or another server**, type the instance name, such as `.\SQLEXPRESS`. Without a name, BackupMe uses the default instance.
+- **MongoDB:** install the free “MongoDB Database Tools”, which are separate from the server.
+- **Firebird:** type the path or alias of the database, then the address `localhost` if a server keeps it open.
+- **Hyper-V:** add your account to the Windows group “Hyper-V Administrators”, then sign in again. The computer must have room for a full copy of the machine.
+- **Parallels:** its commands may require the Pro or Business edition.
+- **KVM:** your account must be allowed to manage the machines, like members of the `libvirt` group. Only disks kept in files are supported.
+
+#### Oracle, UTM and the others
+
+- **Oracle:** its exports are written to a folder on the server that only an Oracle administrator can choose. Ask them for a regular export with `expdp`, then tick that folder in your backup.
+- **UTM, on a Mac:** its commands do not work when you are not signed in. Shut the machine down, then tick its `.utm` file in the backup.
+- **Any other product** that has an export command goes through **Your commands**.
 
 #### If the database asks for a password
 
@@ -217,13 +242,24 @@ BackupMe never asks for a database password and keeps none. It is stored once, i
 - **MariaDB, on macOS and Linux:** create the file `.my.cnf` in your home folder, with the lines `[client]`, `user=NAME` and `password=PASSWORD`. Then run `chmod 600 ~/.my.cnf`.
 - **PostgreSQL:** add the line `localhost:5432:DATABASE:NAME:PASSWORD` to the file `~/.pgpass`, then run `chmod 600 ~/.pgpass`. On Windows, the file is `%APPDATA%\postgresql\pgpass.conf`. Under **Another user or another server**, also type the user name and the address `localhost`.
 
+- **MongoDB, Redis and Firebird:** in your home folder, create a folder named `.backupme`, then a file named `mongodb`, `redis` or `firebird`, with no extension. Type only the password in it, on one line. On macOS and Linux, then run `chmod 600 ~/.backupme/*`. Type the user name under **Another user or another server**.
+- **SQL Server and SQLite:** there is nothing to do. SQL Server recognizes your Windows account.
+
 #### Put a database or machine back
 
 First get its file or folder back in **Restore**, like any other. Then:
 
 - **MySQL or MariaDB:** `mysql < shop.sql`. Tables with the same name are replaced.
 - **PostgreSQL:** `pg_restore --create -d postgres shop.dump`. If the database still exists, rename it first.
+- **SQL Server:** in SQL Server Management Studio, choose **Restore Database**, then the `.bak` file. First put it in a folder SQL Server can read.
+- **MongoDB:** `mongorestore --archive=shop.archive`.
+- **SQLite:** close the program, then put the file back in its place. Delete the files with the same name that end in `-wal` and `-shm`.
+- **Redis:** stop the server, replace its `dump.rdb` file, then start it again. If “append only” mode is on, follow the Redis documentation instead.
+- **Firebird:** `gbak -c shop.fbk localhost:/path/shop.fdb`, to a file that does not exist yet.
 - **VirtualBox:** in the **Machine** menu, choose **Add**, then the `.vbox` file in the restored folder.
+- **VMware and Parallels:** open the restored `.vmx` or `.pvm` file.
+- **KVM:** put the disks back where the `.xml` file says, then run `virsh define machine.xml`.
+- **Hyper-V:** in Hyper-V Manager, choose **Import Virtual Machine**, then the restored folder.
 
 Try this once, on another computer if possible, before relying on the backup.
 
@@ -232,7 +268,7 @@ Try this once, on another computer if possible, before relying on the backup.
 Each line runs if the one before it succeeded. What you write to the `BACKUPME_EXPORT` folder is backed up, then deleted. For example, on macOS or Linux:
 
 ```
-sqlite3 ~/shop.db ".backup '$BACKUPME_EXPORT/shop.db'"
+influx backup "$BACKUPME_EXPORT/influx"
 ```
 
 On Windows, this folder is written `%BACKUPME_EXPORT%`. The commands for before have 4 hours to finish, and the ones for after, 30 minutes.
@@ -334,7 +370,9 @@ Then remove BackupMe from the old computer. Two computers must not use the same 
 
 ## Update BackupMe
 
-Once a day, BackupMe asks GitHub for the latest version number. When there is a new one, **My backups** and **Settings** show it. Click **Install**: BackupMe checks the file's signature, installs it, then opens again. It refuses during a backup.
+Once a day, BackupMe asks GitHub for the latest version number. When there is a new one, the **Update** button appears in the menu on the left. Click it, then click **Install**: BackupMe checks the file's signature, installs it, then opens again. It refuses during a backup.
+
+![The Update button in the menu on the left, and the window that offers to install the new version](../images/en/mise-a-jour.webp)
 
 In **Settings**, under **Updates**, you can check right away or stop the automatic check.
 

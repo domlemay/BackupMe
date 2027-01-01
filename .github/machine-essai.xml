@@ -1,0 +1,4 @@
+<domain type='qemu'><name>essai-backupme</name><memory unit='MiB'>64</memory><vcpu>1</vcpu>
+<os><type arch='x86_64'>hvm</type></os>
+<devices><emulator>/usr/bin/qemu-system-x86_64</emulator>
+<disk type='file' device='disk'><driver name='qemu' type='qcow2'/><source file='/var/lib/libvirt/images/essai-backupme.qcow2'/><target dev='vda' bus='virtio'/></disk></devices></domain>

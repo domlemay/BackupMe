@@ -563,6 +563,9 @@ pub fn bridge() -> i32 {
         Err(e) => {
             // Lu par `read_failure` dans les messages de restic.
             eprintln!("{FAILED}{}", code(&e));
+            // restic s'arrête dès que la sortie se ferme, parfois avant d'avoir
+            // relayé la raison. Elle reste donc ouverte un instant.
+            std::thread::sleep(Duration::from_secs(1));
             1
         }
     }

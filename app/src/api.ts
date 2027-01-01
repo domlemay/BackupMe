@@ -167,8 +167,9 @@ export interface Database {
 }
 /** À faire avant et après chaque sauvegarde. */
 export type Preparation =
-  | ({ kind: "mysql" | "postgres" } & Database)
-  | { kind: "virtualbox"; machine: string }
+  | ({ kind: "mysql" | "postgres" | "sqlserver" | "mongodb" | "redis" | "firebird" } & Database)
+  | { kind: "virtualbox" | "parallels" | "libvirt" | "hyperv"; machine: string }
+  | { kind: "sqlite" | "vmware"; file: string }
   | { kind: "command"; before: string; after: string };
 /** Serveur ou VPS joint par SFTP. `fingerprint` : clé acceptée par la personne. */
 export interface Server {
@@ -263,7 +264,7 @@ export type Failure =
   | {
       code: "preparation_failed";
       step: string;
-      reason: "program_missing" | "failed" | "too_long" | "invalid";
+      reason: "program_missing" | "failed" | "too_long" | "invalid" | "unsupported";
       detail: string;
     }
   | { code: "several_vaults"; names: string[] }
@@ -299,6 +300,7 @@ export const api = {
     invoke<Size | null>("measure", { token, selection }),
   stopMeasures: () => invoke<void>("stop_measures"),
   pickFolder: () => invoke<string | null>("pick_folder"),
+  pickFile: (extension: string | null) => invoke<string | null>("pick_file", { extension }),
   destination: (value: NewBackup, serverPassword: string) =>
     invoke<Destination>("destination", { new: value, serverPassword }),
   serverFingerprint: (host: string, port: number) =>

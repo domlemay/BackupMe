@@ -54,6 +54,44 @@ jobs:
           sudo -u postgres createuser --superuser "$USER"
           echo "BACKUPME_MYSQL=essai_clients" >> "$GITHUB_ENV"
           echo "BACKUPME_POSTGRES=essai_clients" >> "$GITHUB_ENV"
+      - name: Démarrer les autres bases et une machine virtuelle (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends redis-server \
+            firebird3.0-server firebird3.0-utils libvirt-daemon-system libvirt-clients qemu-system-x86 qemu-utils
+          sudo systemctl start redis-server firebird3.0 libvirtd
+          echo "BACKUPME_REDIS=1" >> "$GITHUB_ENV"
+          mkdir -m 700 ~/.backupme
+          sudo sh -c '. /etc/firebird/3.0/SYSDBA.password; echo "$ISC_PASSWORD"' > ~/.backupme/firebird
+          chmod 600 ~/.backupme/firebird
+          echo "BACKUPME_FIREBIRD=/var/lib/firebird/3.0/data/essai.fdb" >> "$GITHUB_ENV"
+          docker run -d --name mongo -p 127.0.0.1:27017:27017 mongo:8
+          for outil in mongodump mongorestore mongoimport mongoexport; do
+            sudo docker cp "mongo:/usr/bin/$outil" /usr/local/bin/
+          done
+          echo "BACKUPME_MONGODB=essai_clients" >> "$GITHUB_ENV"
+          # Ce compte n'est pas dans le groupe libvirt avant sa prochaine session.
+          sudo virsh pool-define-as essai dir --target /var/lib/libvirt/images
+          sudo virsh pool-start essai
+          sudo virsh vol-create-as essai essai-backupme.qcow2 64M --format qcow2
+          sudo virsh define .github/machine-essai.xml
+          sudo virsh start essai-backupme
+          sudo chmod 666 /run/libvirt/libvirt-sock
+          virsh -c qemu:///system list
+          echo "BACKUPME_LIBVIRT=essai-backupme" >> "$GITHUB_ENV"
+      - name: Démarrer SQL Server et Hyper-V (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install sql-server-express sqlcmd -y --no-progress
+          "BACKUPME_SQLSERVER=.\SQLEXPRESS" >> $env:GITHUB_ENV
+          if (Get-Command New-VM -ErrorAction SilentlyContinue) {
+            New-VM -Name essai-backupme -MemoryStartupBytes 64MB -NoVHD
+            "BACKUPME_HYPERV=essai-backupme" >> $env:GITHUB_ENV
+          } else {
+            "::notice::Hyper-V absent : son test ne fait rien"
+          }
       - name: Démarrer PostgreSQL (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

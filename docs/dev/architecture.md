@@ -77,9 +77,14 @@ restic lit un fichier verrouillé grâce à un cliché instantané (VSS), réser
 - **Droits.** Avec des préparations, `Backups::run` refuse de tourner avec les droits d'administrateur des fichiers ouverts. Le service relance alors l'exécutant sans eux.
 - **Arrêt.** `Progress.closing` dit au service que la remise en marche a commencé. Il ne tue pas l'exécutant pendant ce temps.
 - **Versions différentes.** La fenêtre et le service écrivent le même `sauvegardes.json`. Un champ inconnu de `Backup` est gardé dans `later`. La version 0.6 ne le faisait pas : la fenêtre refuse donc d'ajouter une préparation tant que le service n'est pas à jour.
-- **VirtualBox sous Linux.** Le service interdit de gagner des droits (`NoNewPrivileges`), ce que VirtualBox fait pour démarrer une machine. `systemd-run --user` la démarre donc depuis la session de la personne.
+- **Modules.** `databases.rs` exporte, `machines.rs` arrête et copie, `tools.rs` trouve les outils, les écoute et les arrête.
+- **SQL Server.** Le serveur écrit l'export avec son propre compte. Il reçoit, par `icacls`, un seul sous-dossier des exports. D'où l'exigence d'un serveur local.
+- **KVM.** Un compte ordinaire ne lit pas les disques de `qemu:///system`. `virsh vol-download` les copie alors dans les exports, avec la description de la machine.
+- **Hyper-V.** `Export-VM` copie la machine en marche. Le nom passe par l'environnement, jamais dans le texte du script.
+- **Mots de passe.** MongoDB, Redis et Firebird n'ont pas de fichier à eux. La personne range le mot de passe dans `~/.backupme/`, et il passe par l'environnement ou un fichier temporaire, jamais en argument.
+- **VirtualBox et VMware sous Linux.** Le service interdit de gagner des droits (`NoNewPrivileges`), ce que ces programmes font pour démarrer une machine. `systemd-run --user` la démarre donc depuis la session de la personne.
 
-`preparation.rs`, dans les tests, utilise de vraies bases si `BACKUPME_MYSQL` et `BACKUPME_POSTGRES` donnent un nom de base. Cette base est effacée, puis recréée. VirtualBox y est remplacé par un faux programme.
+`preparation.rs`, dans les tests, utilise de vrais produits si leur variable est définie. Voyez [Environnement](environnement.md). VirtualBox, VMware et Parallels y sont remplacés par de faux programmes.
 
 Pour un nouveau type, ajoutez une variante à `Preparation`, puis son nom et son aide dans `preparations` de `i18n.ts`.
 

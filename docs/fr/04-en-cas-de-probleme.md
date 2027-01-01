@@ -30,9 +30,10 @@ La sauvegarde principale n'est pas touchée. Dans **Détails**, la section **Cop
 
 Le message donne le nom de l'élément et ce que son programme a répondu.
 
-- **Le programme est introuvable.** Installez les outils de la base sur cet ordinateur, comme `mysqldump` ou `pg_dump`.
+- **Le programme est introuvable.** Installez les outils de la base sur cet ordinateur, comme `mysqldump`, `pg_dump`, `mongodump` ou `sqlcmd`. Pour une machine virtuelle, installez les commandes de son programme, comme `vmrun`, `prlctl` ou `virsh`.
 - **L'accès est refusé.** Rangez le mot de passe comme l'explique la partie « Si la base demande un mot de passe » du [mode d'emploi](03-mode-emploi.md).
-- **La remise en marche a échoué.** Vos fichiers sont sauvegardés, mais la machine est peut-être restée arrêtée. Démarrez-la depuis VirtualBox. Sous Linux, cela arrive si votre session n'est pas ouverte pendant la sauvegarde.
+- **BackupMe ne peut pas préparer cet élément.** SQL Server doit être sur cet ordinateur, et les disques d'une machine KVM doivent être des fichiers. Sinon, passez par **Vos commandes**.
+- **La remise en marche a échoué.** Vos fichiers sont sauvegardés, mais la machine est peut-être restée arrêtée. Démarrez-la depuis son programme. Sous Linux, cela arrive si votre session n'est pas ouverte pendant la sauvegarde.
 
 ## Il manque de la place
 

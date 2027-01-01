@@ -30,9 +30,10 @@ The main backup is not affected. In **Details**, the **Copies elsewhere** sectio
 
 The message gives the name of the item and what its program answered.
 
-- **The program cannot be found.** Install the database tools on this computer, such as `mysqldump` or `pg_dump`.
+- **The program cannot be found.** Install the database tools on this computer, such as `mysqldump`, `pg_dump`, `mongodump` or `sqlcmd`. For a virtual machine, install its program's commands, such as `vmrun`, `prlctl` or `virsh`.
 - **Access is denied.** Store the password as explained in the “If the database asks for a password” part of the [user guide](03-user-guide.md).
-- **Starting things again failed.** Your files are backed up, but the machine may still be stopped. Start it from VirtualBox. On Linux, this happens if you are not signed in during the backup.
+- **BackupMe cannot prepare this item.** SQL Server must be on this computer, and the disks of a KVM machine must be files. Otherwise, use **Your commands**.
+- **Starting things again failed.** Your files are backed up, but the machine may still be stopped. Start it from its own program. On Linux, this happens if you are not signed in during the backup.
 
 ## Not enough space
 

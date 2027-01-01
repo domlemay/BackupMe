@@ -3,11 +3,12 @@
   import { api, type Backup } from "./api";
   import { all, refresh } from "./overview.svelte";
   import { run, runs } from "./runs.svelte";
-  import { daily } from "./update.svelte";
+  import { daily, update } from "./update.svelte";
   import AskPassword from "./parts/AskPassword.svelte";
-  import { t } from "./i18n";
+  import { percent, t } from "./i18n";
   import Dialog from "./parts/Dialog.svelte";
   import Icon, { type IconName } from "./parts/Icon.svelte";
+  import UpdateNotice from "./parts/UpdateNotice.svelte";
   import Help from "./views/Help.svelte";
   import History from "./views/History.svelte";
   import Home from "./views/Home.svelte";
@@ -32,6 +33,7 @@
   const detail = $derived(all.now?.backups.find((b) => b.id === detailId));
   const asked = $derived(all.now?.backups.find((b) => b.id === runs.asking));
   let closing = $state(false);
+  let updating = $state(false);
 
   // `all.now` est relu souvent.
   $effect(() => {
@@ -79,12 +81,17 @@
         onclick={() => go(m.view)}><Icon name={m.icon} />{m.label}</button
       >
     {/each}
+    {#if update.found?.version}
+      <button type="button" class="entry update" onclick={() => (updating = true)}>
+        <Icon name="download" />{update.installing ? t.update.working(percent(update.share)) : t.update.menu}
+      </button>
+    {/if}
   </nav>
   <main>
     {#if view === "home" && detail}
       <Detail
         row={detail}
-        windows={all.now?.os === "windows"}
+        os={all.now?.os ?? ""}
         onback={() => (detailId = null)}
         onedit={() => (wizard = { edit: detail })}
         onrecover={() => go("recover", detail.id)}
@@ -118,6 +125,17 @@
       runs.asking = null;
     }}
   />
+{/if}
+
+{#if updating && update.found?.version}
+  <Dialog title={t.update.menu} onclose={() => (updating = false)}>
+    <UpdateNotice />
+    <div class="actions">
+      <button type="button" class="secondary" onclick={() => (updating = false)}>
+        {update.installing ? t.update.hide : t.update.later}
+      </button>
+    </div>
+  </Dialog>
 {/if}
 
 {#if closing}

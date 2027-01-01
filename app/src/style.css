@@ -68,6 +68,7 @@ p { color: var(--muted); text-wrap: pretty; }
   cursor: pointer;
 }
 .entry[aria-current] { background: #1d504d; color: #fff; }
+.entry.update { margin-top: 12px; border: 1px solid #f2c26b; color: #ffd995; }
 .entry:disabled { cursor: default; }
 .bottom { margin-top: auto; }
 .dot {
@@ -307,6 +308,7 @@ button.fold { cursor: pointer; }
 details summary { padding: 10px 0; font-weight: 600; cursor: pointer; }
 .lines { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pills > span { flex-basis: 100%; }
 .pills button { min-height: 44px; padding: 0 16px; border: 1px solid #b4c2be; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .pills button[aria-pressed="true"] { border-color: var(--teal); background: var(--teal); color: #fff; }
 .formats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
