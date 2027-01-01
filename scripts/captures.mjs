@@ -174,7 +174,7 @@ function sample(lang) {
         backups: rows,
         service: "ready",
         open_files: false,
-        preferences: { speed: "quiet", limit: 0, wait_on_battery: true, late_days: 3, low_space: 10, notify_success: false, stay_active: true, start_with_session: true, paused_until: null },
+        preferences: { speed: "quiet", limit: 0, wait_on_battery: true, late_days: 3, low_space: 10, notify_success: false, stay_active: true, start_with_session: true, check_updates: true, paused_until: null },
         os: "windows",
       },
       get_history: history,
@@ -209,6 +209,7 @@ function sample(lang) {
       server_fingerprint: "SHA256:Exemple0Seulement1Exemple2Seulement3Exemple4x",
       close_vault: null,
       stop_measures: null,
+      check_update: { current: "0.8.0", possible: true, version: null, notes: null },
     },
     lists: {
       [home]: folders.map(([n, s]) => folder(n, s * GB)),
@@ -220,7 +221,7 @@ function sample(lang) {
       ...inside.map(([n, s]) => [`${home}\\Documents\\${n}`, s * GB]),
     ]),
     service: {
-      status: { type: "status", service_version: "0.7.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
+      status: { type: "status", service_version: "0.8.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
       check_access: {
         type: "access",
         folders: ["Desktop", "Documents", "Downloads"].map((f) => ({ folder: f, readable: 1, denied: 0 })),

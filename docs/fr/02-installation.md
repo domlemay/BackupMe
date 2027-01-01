@@ -1,80 +1,47 @@
 # Installation
 
-> **Il n'y a pas encore d'installateur à télécharger.** Un installateur habituel est prévu avec la bêta publique. D'ici là, il faut fabriquer l'application à partir de son code, avec les étapes ci-dessous. Si vous n'êtes pas à l'aise avec un terminal, demandez de l'aide ou attendez la bêta.
+> **BackupMe est en bêta.** Gardez aussi votre méthode de sauvegarde actuelle jusqu'à la version 1.0.
 
-## Systèmes visés
+Téléchargez la dernière version sur GitHub : https://github.com/domlemay/BackupMe/releases/latest
 
-| Système | Versions | Particularité |
-| --- | --- | --- |
-| Windows | 10 et 11, processeur Intel ou AMD 64 bits | Windows sur ARM n'est pas pris en charge |
-| macOS | Les trois dernières versions, Apple Silicon ou Intel | Une autorisation est à accorder à la main |
-| Linux | Ubuntu et Debian, Intel, AMD ou ARM 64 bits | systemd et WebKitGTK 4.1 sont requis |
+| Votre ordinateur | Fichier à prendre, sous **Assets** |
+| --- | --- |
+| Windows 10 ou 11, Intel ou AMD 64 bits | `BackupMe_…_x64-setup.exe` |
+| Mac avec une puce Apple | `BackupMe_…_aarch64.dmg` |
+| Mac avec un processeur Intel | `BackupMe_…_x64.dmg` |
+| Ubuntu ou Debian, Intel ou AMD 64 bits | `BackupMe_…_amd64.deb` |
+| Ubuntu ou Debian, ARM 64 bits | `BackupMe_…_arm64.deb` |
 
-Il faut un compte administrateur pour installer le service, et une connexion Internet pour l'installation.
+Sur un Mac, le menu Pomme, puis **À propos de ce Mac**, montre la puce ou le processeur. Il faut macOS 13 ou plus récent, Ubuntu 22.04 ou plus récent, ou Debian 12 ou plus récent. Windows sur ARM n'est pas pris en charge.
+
+Un administrateur de l'ordinateur doit donner son accord pendant l'installation.
+
+## Pourquoi un avertissement s'affiche
+
+Windows et macOS reconnaissent les applications dont l'auteur a payé une signature. Celle de BackupMe est prévue pour la version 1.0. D'ici là, un avertissement est normal. Téléchargez BackupMe seulement à l'adresse ci-dessus.
 
 ## Windows
 
-### 1. Installer les outils
+1. Ouvrez le fichier téléchargé.
+2. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires**, puis sur **Exécuter quand même**.
+3. Acceptez la demande de Windows, puis suivez les écrans.
+4. Ouvrez BackupMe avec le menu Démarrer.
 
-- [Git](https://git-scm.com/downloads)
-- [Node.js 22](https://nodejs.org/en/download)
-- [Rust](https://rustup.rs), avec la version « MSVC » proposée par défaut
-- [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), en cochant « Développement Desktop en C++ »
-
-### 2. Fabriquer l'application
-
-Dans PowerShell :
-
-```powershell
-git clone https://github.com/domlemay/BackupMe.git
-cd BackupMe
-node scripts/fetch-restic.mjs
-node scripts/prepare-service.mjs
-cd app
-npm.cmd ci
-npx.cmd tauri build --no-bundle
-```
-
-### 3. Ouvrir la fenêtre et installer le service
-
-1. Double-cliquez sur `target\release\backupme-app.exe`.
-2. Dans **Réglages**, cliquez sur **Installer le service**, puis acceptez la demande de Windows.
-3. En bas de la page, vérifiez que **Le service fonctionne** s'affiche.
-
-![L'encadré État du service, qui indique que le service fonctionne](../images/fr/service.webp)
+Le service s'installe en même temps. Si vous aviez une version d'essai de BackupMe d'avant la bêta, retirez-la d'abord dans **Paramètres**, **Applications**. Vos sauvegardes restent dans la liste.
 
 ## macOS
 
-### 1. Installer les outils
+### 1. Installer l'application
 
-- Les outils d'Apple, dans Terminal : `xcode-select --install`
-- [Node.js 22](https://nodejs.org/en/download)
-- [Rust](https://rustup.rs)
+1. Ouvrez le fichier téléchargé, puis glissez BackupMe dans **Applications**.
+2. Ouvrez BackupMe. macOS refuse la première fois : cliquez sur **Terminé**, et non sur **Placer dans la corbeille**.
+3. Ouvrez **Réglages Système**, puis **Confidentialité et sécurité**. En bas de la page, à côté de BackupMe, cliquez sur **Ouvrir quand même** et entrez votre mot de passe.
 
-### 2. Fabriquer l'application
+### 2. Installer le service
 
-Dans Terminal :
+Dans BackupMe, ouvrez **Réglages** et cliquez sur **Installer le service**, puis entrez votre mot de passe de Mac.
 
-```sh
-git clone https://github.com/domlemay/BackupMe.git
-cd BackupMe
-node scripts/fetch-restic.mjs
-node scripts/prepare-service.mjs
-cd app
-npm ci
-npx tauri build --no-bundle
-cd ..
-```
-
-### 3. Ouvrir la fenêtre et installer le service
-
-```sh
-./target/release/backupme-app
-```
-
-Dans **Réglages**, cliquez sur **Installer le service**, puis entrez votre mot de passe de Mac. En bas de la page, **Le service fonctionne** doit s'afficher.
-
-### 4. Permettre l'accès à vos dossiers
+### 3. Permettre l'accès à vos dossiers
 
 macOS protège vos dossiers personnels contre tous les programmes, même un service de sauvegarde. Sans cette autorisation, le service ne peut lire ni Bureau, ni Documents, ni Téléchargements, ni Mail, ni iCloud Drive, ni la plupart des disques externes.
 
@@ -101,63 +68,52 @@ L'accès complet permet au service de lire tous les fichiers du Mac. Vous pouvez
 
 ## Linux (Ubuntu et Debian)
 
-### 1. Installer les outils
+Dans un terminal, dans le dossier du téléchargement :
 
 ```sh
-sudo apt update
-sudo apt install git build-essential curl wget file bzip2 libwebkit2gtk-4.1-dev \
-  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+sudo apt install ./BackupMe_*.deb
 ```
 
-Ajoutez [Node.js 22](https://nodejs.org/en/download) et [Rust](https://rustup.rs).
+Ouvrez ensuite BackupMe dans la liste des applications. Le service s'installe en même temps. Il lui faut systemd, présent sur une installation normale d'Ubuntu ou de Debian.
 
-### 2. Fabriquer l'application
+## Vérifier l'installation
 
-```sh
-git clone https://github.com/domlemay/BackupMe.git
-cd BackupMe
-node scripts/fetch-restic.mjs
-node scripts/prepare-service.mjs
-cd app
-npm ci
-npx tauri build --no-bundle
-cd ..
-```
+Dans **Réglages**, au bas de la page, **Le service fonctionne** doit s'afficher. Cliquez ensuite sur **Lancer l'essai**.
 
-### 3. Ouvrir la fenêtre et installer le service
-
-```sh
-./target/release/backupme-app
-```
-
-Dans **Réglages**, cliquez sur **Installer le service**, puis entrez le mot de passe d'un administrateur. En bas de la page, **Le service fonctionne** doit s'afficher.
+![L'encadré État du service, qui indique que le service fonctionne](../images/fr/service.webp)
 
 ## Mettre à jour
 
-1. Quittez BackupMe avec l'icône près de l'horloge, puis **Quitter**.
-2. Dans le dossier `BackupMe`, lancez `git pull`.
-3. Refaites les étapes « Fabriquer l'application », sans la ligne `git clone`.
-4. Rouvrez la fenêtre. Si elle affiche **Le service doit être mis à jour**, cliquez sur **Mettre à jour le service**.
+Quand une nouvelle version est prête, BackupMe l'affiche dans **Mes sauvegardes** et dans **Réglages**. Cliquez sur **Installer**. BackupMe vérifie que le fichier vient bien de ses auteurs, l'installe, puis se rouvre. Vos sauvegardes et vos réglages restent.
 
-Il n'est pas nécessaire de retirer l'ancien service avant.
+Sur un Mac, cliquez ensuite sur **Mettre à jour le service** si BackupMe le demande, et revenez voir **Accès à vos dossiers**.
+
+Vous pouvez aussi télécharger la nouvelle version et l'installer par-dessus l'ancienne.
 
 ## Désinstaller
 
-Dans **Réglages**, cliquez sur **Retirer le service**, puis quittez BackupMe. Vos coffres restent sur leurs disques.
+Vos sauvegardes restent à leur place, sur leurs disques ou leurs serveurs. Gardez leurs mots de passe ou leurs clés de récupération.
 
-Vous pouvez aussi passer par un terminal, dans le dossier `BackupMe` :
-
-| Système | Commande |
+| Système | Comment faire |
 | --- | --- |
-| Windows, PowerShell administrateur | `.\target\release\backupme-service.exe uninstall` |
-| macOS et Linux | `sudo target/release/backupme-service uninstall` |
+| Windows | **Paramètres**, **Applications**, **BackupMe**, **Désinstaller** |
+| macOS | Dans **Réglages** de BackupMe, cliquez sur **Retirer le service**. Quittez BackupMe, puis mettez-le à la corbeille |
+| Linux | `sudo apt remove backup-me`, ou `sudo apt purge backup-me` pour effacer aussi les données du service |
 
-Cette commande retire le service et le moteur restic. Elle laisse les données du service, que vous pouvez effacer ensuite :
+Ce qui reste, et que vous pouvez effacer :
 
-| Système | Ce qui reste |
-| --- | --- |
-| Windows | `C:\ProgramData\BackupMe` |
-| macOS | `/Library/Application Support/BackupMe/data`, `/Library/Logs/BackupMe.log` et l'autorisation dans les Réglages |
-| Linux | `/var/lib/backupme` |
+| Système | Données du service | Vos réglages |
+| --- | --- | --- |
+| Windows | `C:\ProgramData\BackupMe` | `%LOCALAPPDATA%\app.backupme.desktop` |
+| macOS | `/Library/Application Support/BackupMe`, `/Library/Logs/BackupMe.log` et l'autorisation dans les Réglages | `~/Library/Application Support/app.backupme.desktop` |
+| Linux | `/var/lib/backupme` | `~/.local/share/app.backupme.desktop` |
 
-Vous pouvez aussi effacer le dossier `BackupMe` qui contient le code.
+## Vérifier le téléchargement
+
+Cette étape est facultative. Le fichier `SHA256SUMS.txt`, à côté des installateurs, donne l'empreinte de chacun. GitHub garde aussi une preuve que le fichier a été fabriqué à partir du code public :
+
+```sh
+gh attestation verify BackupMe_* --repo domlemay/BackupMe
+```
+
+Pour fabriquer l'application vous-même, suivez la page pour les développeurs : https://github.com/domlemay/BackupMe/blob/main/docs/dev/environnement.md

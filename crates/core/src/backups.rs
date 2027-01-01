@@ -113,6 +113,8 @@ pub enum Error {
     TooManyRights,
     /// Un service plus ancien effacerait ce réglage en écrivant le fichier.
     ServiceOutdated,
+    /// Ce fichier n'est pas un export des réglages.
+    InvalidSettings,
     /// Sauvegarde automatique remise à plus tard : batterie ou pause.
     Deferred,
     Other {
@@ -416,6 +418,16 @@ impl Backups {
         let out = f(b);
         self.write(&s)?;
         Ok(out)
+    }
+
+    pub(crate) fn change_all(
+        &self,
+        f: impl FnOnce(&mut Vec<Backup>, &mut Preferences),
+    ) -> Result<(), Error> {
+        let _guard = self.lock()?;
+        let mut s = self.read()?;
+        f(&mut s.backups, &mut s.preferences);
+        self.write(&s)
     }
 
     pub fn list(&self) -> Result<Vec<Backup>, Error> {
@@ -1558,7 +1570,7 @@ fn folder_size(path: &Path, cancel: &AtomicBool) -> u64 {
     .map_or(0, |s| s.bytes)
 }
 
-fn check_selection(s: &Selection) -> Result<(), Error> {
+pub(crate) fn check_selection(s: &Selection) -> Result<(), Error> {
     if let Some(p) = s.skip_names.iter().find(|p| !valid_name_pattern(p)) {
         return Err(Error::InvalidPattern { pattern: p.clone() });
     }
@@ -1571,7 +1583,7 @@ fn check_selection(s: &Selection) -> Result<(), Error> {
     Ok(())
 }
 
-fn same_name(a: &str, b: &str) -> bool {
+pub(crate) fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 

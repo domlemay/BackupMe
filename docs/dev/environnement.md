@@ -6,7 +6,18 @@
 | --- | --- | --- |
 | Rust | Stable | Sous Windows, chaîne `stable-msvc` |
 | Node.js | 22 | Celle des vérifications automatiques |
-| Prérequis de Tauri | v2 | Par système, dans l'[installation](../fr/02-installation.md) et la [page officielle](https://v2.tauri.app/start/prerequisites/) |
+| Prérequis de Tauri | v2 | Voir plus bas et la [page officielle](https://v2.tauri.app/start/prerequisites/) |
+
+Par système :
+
+- **Windows** : [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), avec « Développement Desktop en C++ ».
+- **macOS** : `xcode-select --install`.
+- **Ubuntu et Debian** :
+
+```sh
+sudo apt install git build-essential curl wget file bzip2 libwebkit2gtk-4.1-dev \
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+```
 
 ## Première compilation
 
@@ -18,6 +29,20 @@ cd app && npm ci
 ```
 
 `cargo build` à la racine ne compile pas la fenêtre. Celle-ci dépend de WebKitGTK sous Linux et passe par `npx tauri`.
+
+## Fabriquer l'application complète
+
+```sh
+node scripts/fetch-restic.mjs
+node scripts/prepare-service.mjs
+cd app && npm ci
+npx tauri build                 # l'installateur, dans target/release/bundle
+npx tauri build --no-bundle     # ou seulement target/release/backupme-app
+```
+
+Sous Windows PowerShell, utilisez `npm.cmd` et `npx.cmd`. Sans installateur, le service s'installe avec le bouton de **Réglages**.
+
+Une copie fabriquée ainsi se met à jour comme les autres si `tauri.conf.json` contient la clé publique. Voir [Publier](publier.md).
 
 ## Lancer sans rien installer
 
@@ -59,7 +84,7 @@ Sous Windows, l'adresse est un canal nommé, par exemple `\\.\pipe\backupme-dev`
 | `allow-open-files`, `deny-open-files` | Permet ou interdit les fichiers ouverts à un compte. Windows, administrateur |
 | `selftest-local`, `access-local` | Les mêmes vérifications, sans passer par le service |
 
-Le code de sortie est 0 si tout va bien. `install` copie aussi restic : placez-le d'abord à côté du service, par exemple dans `target/release`.
+Le code de sortie est 0 si tout va bien. `install` copie aussi restic, nommé `backupme-restic` : placez-le d'abord à côté du service, par exemple dans `target/release`.
 
 ## Vérifier avant de proposer un changement
 
@@ -82,7 +107,9 @@ Sans `--include-ignored`, les tests qui demandent restic sont sautés.
 | Tâche | Contenu |
 | --- | --- |
 | Service, sur Windows, macOS et Linux | Format, clippy, tests avec restic, puis installation réelle, essai avec deux comptes, fichier ouvert sous Windows, réinstallation et retrait |
-| Fenêtre, sur Windows, macOS et Linux | Types et composants Svelte, compilation Tauri, paquet d'essai et clippy |
+| Fenêtre, sous Linux | Types et composants Svelte, clippy et tests |
+| Installateurs, sur Windows, Mac Intel et Apple, Linux Intel et ARM | Fabrication, installation réelle, essai, mise à jour par-dessus et retrait. Clippy de la fenêtre sous Windows et macOS |
+| Debian 12 et 13, Ubuntu 24.04 et 26.04 | Installation du paquet et ouverture de la fenêtre |
 | Documentation | Liens, index et pages présentes dans les deux langues |
 
-Le service compilé reste téléchargeable 14 jours dans la page de chaque exécution, pour les essais à la main. `scripts/essai-mac/essai.sh` guide l'essai sur un Mac, y compris l'accès complet au disque.
+Les installateurs restent téléchargeables 14 jours dans la page de chaque exécution, pour les essais à la main. `scripts/essai-mac/essai.sh` guide l'essai sur un Mac, y compris l'accès complet au disque.

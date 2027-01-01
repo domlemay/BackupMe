@@ -4,7 +4,7 @@ Merci de votre aide. Les billets et les demandes de fusion sont acceptés en fra
 
 ## Signaler un problème
 
-Ouvrez un [billet](https://github.com/domlemay/BackupMe/issues) avec votre système, la version du service, le message exact et les gestes qui mènent au problème. N'y mettez ni mot de passe ni donnée personnelle. Pour une faille, suivez plutôt la page [Sécurité](docs/dev/securite.md).
+Ouvrez un [billet](https://github.com/domlemay/BackupMe/issues/new/choose) avec votre système, la version du service, le message exact et les gestes qui mènent au problème. N'y mettez ni mot de passe ni donnée personnelle. Pour une faille, suivez plutôt la page [Sécurité](docs/dev/securite.md).
 
 ## Proposer un changement
 

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Installe ou met à jour le service. Sans systemd, comme dans un conteneur, la
+# fenêtre le proposera.
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+  /usr/bin/backupme-service install || echo "BackupMe : le service n'a pas pu démarrer." >&2
+fi

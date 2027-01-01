@@ -5,6 +5,7 @@ use backupme_core::{
     backups::{Backup, Backups, Error, Format, Launch, NewBackup, Outcome, Secrets},
     copies::When,
     journal::{Action, Entry, State},
+    preparation::Preparation,
     restic::{default_binary, Restic},
     selection::Selection,
     settings::{Keep, Options, Preferences},
@@ -660,4 +661,42 @@ fn copies_open_alone_and_never_replace_something_else() {
     assert_eq!(c.error, None);
     l.app.remove_copy(&b.id, &c.id).unwrap();
     assert!(c.folder.join("coffre/config").is_file());
+}
+
+#[test]
+#[ignore = "demande le programme restic"]
+fn settings_travel_without_secrets_and_arrive_paused() {
+    let l = Lab::new();
+    l.write("Documents/a.txt", b"bonjour");
+    let b = l.create(&[("Documents", true)]);
+    l.run(&b);
+    let command = Preparation::Command {
+        before: "cd .".into(),
+        after: String::new(),
+    };
+    l.app.add_preparation(&b.id, command).unwrap();
+    let text = l.app.export().unwrap();
+    assert!(!text.contains(PASSWORD) && !text.contains(&l.recovery));
+    assert!(l.keys.0.lock().unwrap().values().all(|k| !text.contains(k)));
+
+    let keys = Memory::default();
+    let other = app(&l.at("autre"), keys);
+    let done = other.import(&text).unwrap();
+    assert_eq!((done.added.len(), done.commands), (1, 1));
+    let got = other.get(&b.id).unwrap();
+    assert!(got.options.paused && got.runs.is_empty() && got.preparations.is_empty());
+    assert_eq!((got.folder, got.selection), (b.folder, b.selection));
+    // Le coffre redemande son mot de passe.
+    assert!(matches!(other.known_vault(&b.id), Err(Error::KeyMissing)));
+
+    // Une deuxième fois, rien ne change.
+    let again = other.import(&text).unwrap();
+    assert_eq!((again.added.len(), again.known.len()), (0, 1));
+
+    // Un identifiant qui sortirait du dossier des réglages est refusé.
+    let bad = text
+        .replace(&b.id, "../../ailleurs")
+        .replace(&b.name, "Autre nom");
+    assert_eq!(other.import(&bad).unwrap().refused.len(), 1);
+    assert_eq!(other.import("{}"), Err(Error::InvalidSettings));
 }

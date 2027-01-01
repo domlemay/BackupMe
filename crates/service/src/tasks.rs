@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, VecDeque},
     fs::{self, File},
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -26,6 +26,8 @@ use std::{
 const MAX_TASKS_PER_ACCOUNT: usize = 100;
 /// Laisse aux disques le temps d'apparaître après le démarrage.
 const GRACE: Duration = Duration::from_secs(60);
+/// Plus long message accepté d'un exécutant.
+const MAX_REPORT: u64 = 1 << 20;
 const TICK: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -419,9 +421,18 @@ impl Tasks {
         let mut result = Err(Error::Other {
             detail: "le travail s'est arrêté sans réponse".into(),
         });
-        for line in BufReader::new(output).lines() {
-            let Ok(line) = line else { break };
-            match serde_json::from_str(&line) {
+        let mut output = BufReader::new(output);
+        loop {
+            // La personne peut agir sur ce programme : rien d'illimité.
+            let mut line = Vec::new();
+            let read = output
+                .by_ref()
+                .take(MAX_REPORT)
+                .read_until(b'\n', &mut line);
+            if !matches!(read, Ok(1..)) {
+                break;
+            }
+            match serde_json::from_slice(&line) {
                 Ok(Report::Progress(p)) => {
                     if let Some(r) = self.state().running.as_mut() {
                         r.closing.store(p.closing, Ordering::Relaxed);

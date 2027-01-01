@@ -4,6 +4,9 @@
   import { all, refresh } from "../overview.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import ServiceNotice from "../parts/ServiceNotice.svelte";
+  import Transfer from "../parts/Transfer.svelte";
+  import UpdateNotice from "../parts/UpdateNotice.svelte";
+  import { check, update } from "../update.svelte";
   import Service from "./Service.svelte";
 
   const s = t.settings;
@@ -41,6 +44,7 @@
   <p>{s.intro}</p>
 </header>
 <ServiceNotice />
+<UpdateNotice />
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 
 {#if p}
@@ -90,6 +94,29 @@
     </label>
     {@render toggle(s.success, "", p.notify_success, (on) => set({ notify_success: on }))}
   </section>
+
+  <section class="card pad">
+    <h2>{t.update.title}</h2>
+    {#if update.found}<p>{t.update.current(update.found.current)}</p>{/if}
+    {#if update.found && !update.found.possible}
+      <p>{t.update.impossible}</p>
+    {:else}
+      {@render toggle(t.update.auto, t.update.autoHelp, p.check_updates, (on) => set({ check_updates: on }))}
+      <div class="actions start">
+        <button type="button" class="secondary" disabled={update.checking || update.installing} onclick={() => void check()}>
+          {update.checking ? t.update.checking : t.update.check}
+        </button>
+      </div>
+      <div aria-live="polite">
+        {#if update.error}
+          <p class="bad">{errorText(update.error)}</p>
+        {:else if update.found && !update.found.version}
+          <p>{t.update.none}</p>
+        {/if}
+      </div>
+    {/if}
+  </section>
+  <Transfer />
 
   {#if all.now?.os === "windows" && all.now.service === "ready"}
     <section class="card pad">

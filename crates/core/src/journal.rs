@@ -41,6 +41,8 @@ pub enum Action {
     Resume,
     Remove,
     Preferences,
+    ExportSettings,
+    ImportSettings,
     PauseAll,
     ResumeAll,
     InstallService,

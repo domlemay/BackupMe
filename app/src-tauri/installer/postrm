@@ -1,0 +1,6 @@
+#!/bin/sh
+# « apt purge » efface aussi les données du service, jamais les sauvegardes.
+set -e
+if [ "$1" = purge ]; then
+  rm -rf /var/lib/backupme
+fi

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: En cas de problème / Troubleshooting
+    url: https://github.com/domlemay/BackupMe/blob/main/docs/fr/04-en-cas-de-probleme.md
+    about: Les solutions aux messages courants. English version in docs/en.

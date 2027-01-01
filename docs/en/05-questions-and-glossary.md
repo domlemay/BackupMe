@@ -18,7 +18,7 @@ Yes. It is free software under the GPL v3 licence. Its code is public: https://g
 
 ### Are my files sent anywhere?
 
-Only to the places you choose, such as a cloud or a server. BackupMe sends nothing else and collects no data about you.
+Only to the places you choose, such as a cloud or a server. BackupMe collects no data about you. Once a day, it asks GitHub for the latest version number. You can stop this check in **Settings**.
 
 ### Does BackupMe slow the computer down?
 

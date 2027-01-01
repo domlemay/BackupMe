@@ -16,11 +16,38 @@
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/domlemay/BackupMe/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",
-    "externalBin": ["binaries/restic", "binaries/backupme-service"],
-    "macOS": { "signingIdentity": "-" },
+    "externalBin": ["binaries/backupme-restic", "binaries/backupme-service"],
+    "publisher": "BackupMe",
+    "homepage": "https://github.com/domlemay/BackupMe",
+    "license": "GPL-3.0-only",
+    "category": "Utility",
+    "shortDescription": "Sauvegardes automatiques de fichiers et de dossiers",
+    "macOS": { "signingIdentity": "-", "minimumSystemVersion": "13.0" },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": ["French", "English"],
+        "installerHooks": "installer/service.nsh"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": ["pkexec | policykit-1"],
+        "postInstallScript": "installer/postinst",
+        "preRemoveScript": "installer/prerm",
+        "postRemoveScript": "installer/postrm"
+      }
+    },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

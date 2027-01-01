@@ -9,6 +9,7 @@
 
 mod background;
 mod service;
+mod update;
 
 use backupme_core::{
     backups::{Backup, Backups, Destination, Error, Launch, NewBackup, Run, Secrets},
@@ -23,6 +24,7 @@ use backupme_core::{
     selection::{Selection, Size},
     server::{self, Server},
     settings::{Options, Preferences},
+    transfer::{Imported, MAX_SIZE},
     vault::{self, Item, Place, Restored, Vault},
 };
 use serde::{Deserialize, Serialize};
@@ -286,6 +288,53 @@ async fn save_recovery_key(app: AppHandle, name: String, text: String) -> Result
         };
         std::fs::write(path.into_path().map_err(other)?, text).map_err(other)?;
         Ok(true)
+    })
+    .await
+}
+
+/// Enregistre les réglages, sans aucun mot de passe. Rend faux si la personne
+/// annule.
+#[tauri::command]
+async fn export_settings(app: AppHandle, name: String) -> Result<bool, Error> {
+    work(app, move |app, desk| {
+        let Some(path) = app
+            .dialog()
+            .file()
+            .set_file_name(name)
+            .add_filter("BackupMe", &["json"])
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = path.into_path().map_err(other)?;
+        std::fs::write(path, desk.backups.export()?).map_err(other)?;
+        Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn import_settings(app: AppHandle) -> Result<Option<Imported>, Error> {
+    work(app, move |app, desk| {
+        let Some(path) = app
+            .dialog()
+            .file()
+            .add_filter("BackupMe", &["json"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = path.into_path().map_err(other)?;
+        if service::outdated() {
+            return Err(Error::ServiceOutdated);
+        }
+        if std::fs::metadata(&path).map_err(other)?.len() > MAX_SIZE {
+            return Err(Error::InvalidSettings);
+        }
+        let text = std::fs::read_to_string(path).map_err(|_| Error::InvalidSettings)?;
+        let done = desk.backups.import(&text)?;
+        background::refresh(app);
+        Ok(Some(done))
     })
     .await
 }
@@ -756,6 +805,7 @@ fn main() {
         ))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             app.manage(Desk {
                 backups: Backups::new(
@@ -799,6 +849,10 @@ fn main() {
             new_recovery_key,
             save_recovery_key,
             print_page,
+            export_settings,
+            import_settings,
+            update::check_update,
+            update::install_update,
             get_overview,
             get_history,
             set_options,

@@ -7,6 +7,7 @@
   import Icon from "../parts/Icon.svelte";
   import Missing from "../parts/Missing.svelte";
   import ServiceNotice from "../parts/ServiceNotice.svelte";
+  import UpdateNotice from "../parts/UpdateNotice.svelte";
   import Working from "../parts/Working.svelte";
   import { runs, start, stop, working } from "../runs.svelte";
 
@@ -51,6 +52,7 @@
 
 {#if all.error}<p class="bad" role="alert">{errorText(all.error)}</p>{/if}
 {#if backups?.length}<ServiceNotice />{/if}
+<UpdateNotice />
 {#if pausedUntil}
   <section class="notice wrap">
     <span class="grow">{t.home.pausedAll(soon(pausedUntil))}</span>

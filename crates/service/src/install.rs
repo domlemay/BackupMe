@@ -6,10 +6,11 @@
 
 use crate::{platform, Result};
 use backupme_core::restic;
+#[cfg(unix)]
+use std::process::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 #[cfg(windows)]
@@ -20,9 +21,15 @@ const LABEL: &str = "app.backupme.service";
 fn install_dir() -> PathBuf {
     if cfg!(windows) {
         PathBuf::from(
-            std::env::var_os("ProgramFiles").unwrap_or_else(|| "C:\\Program Files".into()),
+            // Lancé par un installateur de 32 bits, `ProgramFiles` désigne un
+            // autre dossier.
+            std::env::var_os("ProgramW6432")
+                .or_else(|| std::env::var_os("ProgramFiles"))
+                .unwrap_or_else(|| "C:\\Program Files".into()),
         )
+        // À part de la fenêtre, installée juste au-dessus.
         .join("BackupMe")
+        .join("service")
     } else if cfg!(target_os = "macos") {
         "/Library/Application Support/BackupMe/bin".into()
     } else {
@@ -40,7 +47,10 @@ fn copy_programs() -> Result<PathBuf> {
     fs::create_dir_all(&dir)?;
     let service = dir.join(exe("backupme-service"));
     replace(&std::env::current_exe()?, &service)?;
-    replace(&restic::default_binary(), &dir.join(exe("restic")))?;
+    replace(&restic::default_binary(), &dir.join(exe("backupme-restic")))?;
+    // Ancien nom, jusqu'à la version 0.7.
+    let old = if cfg!(windows) { dir.join("..") } else { dir };
+    let _ = fs::remove_file(old.join(exe("restic")));
     Ok(service)
 }
 
@@ -61,6 +71,7 @@ fn replace(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 fn command(program: &str, args: &[&str]) -> Result<()> {
     let out = Command::new(program).args(args).output()?;
     if out.status.success() {
@@ -182,19 +193,7 @@ pub fn install() -> Result<()> {
         stop(&old)?;
     }
     let service = copy_programs()?;
-    let data = platform::system_data_dir();
-    fs::create_dir_all(&data)?;
-    // Par défaut, tous les comptes peuvent écrire sous ProgramData.
-    command(
-        "icacls",
-        &[
-            &data.to_string_lossy(),
-            "/inheritance:r",
-            "/grant:r",
-            "*S-1-5-18:(OI)(CI)F",
-            "*S-1-5-32-544:(OI)(CI)F",
-        ],
-    )?;
+    backupme_account::private_dir(&platform::system_data_dir())?;
     let info = ServiceInfo {
         name: WINDOWS_SERVICE_NAME.into(),
         display_name: "BackupMe".into(),

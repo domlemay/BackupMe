@@ -50,5 +50,5 @@ rmSync(packed);
 const triple = /host: (\S+)/.exec(execFileSync("rustc", ["-vV"], { encoding: "utf8" }))[1];
 const sidecar = join(dir, "..", "..", "app", "src-tauri", "binaries");
 mkdirSync(sidecar, { recursive: true });
-copyFileSync(output, join(sidecar, `restic-${triple}${windows ? ".exe" : ""}`));
+copyFileSync(output, join(sidecar, `backupme-restic-${triple}${windows ? ".exe" : ""}`));
 console.log(output);

@@ -319,6 +319,25 @@ Si l'ordinateur est perdu ou brisé, installez BackupMe sur un autre, puis branc
 
 Si la sauvegarde est sur un serveur, choisissez plutôt **Ouvrir une sauvegarde sur un serveur…** et connectez-vous avec le mot de passe du serveur.
 
+### Retrouver ses réglages sur un nouvel ordinateur
+
+Pour continuer les mêmes sauvegardes après un changement d'ordinateur ou une réinstallation, emportez aussi vos réglages.
+
+1. Sur l'ancien ordinateur, ouvrez **Réglages**. Sous **Changer d'ordinateur**, cliquez sur **Exporter les réglages** et rangez le fichier sur une clé USB.
+2. Sur le nouveau, installez BackupMe, puis cliquez sur **Importer des réglages** et choisissez ce fichier.
+3. Pour chaque sauvegarde, ouvrez **Détails** et vérifiez les fichiers et l'endroit. Ils ne sont plus bons si votre nom d'utilisateur ou la lettre du disque a changé : créez alors une nouvelle sauvegarde.
+4. Cliquez sur **Reprendre**, puis lancez la sauvegarde une fois. BackupMe demande le mot de passe du coffre. Pour un serveur, cliquez d'abord sur **Rétablir la connexion**.
+
+Le fichier ne contient aucun mot de passe ni aucun de vos fichiers. Il montre par contre les noms de vos dossiers et de vos serveurs. Les sauvegardes arrivent suspendues, et vos commandes ne sont pas reprises : ajoutez-les de nouveau. N'importez jamais le fichier d'une autre personne : vos sauvegardes pourraient aller chez elle.
+
+Retirez ensuite BackupMe de l'ancien ordinateur. Deux ordinateurs ne doivent pas utiliser la même sauvegarde en même temps.
+
+## Mettre BackupMe à jour
+
+Une fois par jour, BackupMe demande à GitHub le numéro de la dernière version. Quand il y en a une nouvelle, **Mes sauvegardes** et **Réglages** l'affichent. Cliquez sur **Installer** : BackupMe vérifie la signature du fichier, l'installe, puis se rouvre. Il refuse pendant une sauvegarde.
+
+Dans **Réglages**, sous **Mises à jour**, vous pouvez chercher tout de suite ou arrêter la recherche automatique.
+
 ## Est-ce que le service fonctionne ?
 
 Le service fait les sauvegardes, avec les droits de la personne qui les a créées. Sans lui, vous pouvez encore sauvegarder à la main, mais rien ne se fait tout seul.

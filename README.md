@@ -4,9 +4,15 @@ Application de bureau pour sauvegarder automatiquement des fichiers et des dossi
 
 *Desktop application for automatic file and folder backups on Windows, macOS and Linux. [English documentation](docs/en/01-quick-start.md).*
 
-> **État : étape 6 sur 8, les bases de données et les machines virtuelles.** L'application sauvegarde les fichiers choisis selon un horaire, dans un coffre chiffré ou sous forme de copies lisibles, et les restaure. Elle peut aussi exporter une base MySQL ou PostgreSQL et copier une machine VirtualBox. La sauvegarde va sur un disque, un NAS, un serveur SFTP ou dans un dossier cloud, avec des copies ailleurs. Il n'y a pas encore d'installateur public.
+> **État : étape 7 sur 8, la bêta publique.** L'application sauvegarde les fichiers choisis selon un horaire, dans un coffre chiffré ou sous forme de copies lisibles, et les restaure. Elle peut aussi exporter une base MySQL ou PostgreSQL et copier une machine VirtualBox. La sauvegarde va sur un disque, un NAS, un serveur SFTP ou dans un dossier cloud, avec des copies ailleurs. Gardez votre méthode de sauvegarde actuelle jusqu'à la version 1.0.
 
 ![L'écran Mes sauvegardes de BackupMe, avec trois sauvegardes d'exemple](docs/images/fr/accueil.webp)
+
+## Télécharger
+
+La [dernière version](https://github.com/domlemay/BackupMe/releases/latest) existe pour Windows 10 et 11, macOS 13 et plus récent, Ubuntu et Debian. La page [Installation](docs/fr/02-installation.md) dit quel fichier prendre et quoi faire de l'avertissement de Windows ou de macOS.
+
+Un problème ou une idée ? [Dites-le-nous](https://github.com/domlemay/BackupMe/issues/new/choose).
 
 ## Aperçu
 

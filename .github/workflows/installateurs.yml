@@ -1,0 +1,176 @@
+# Fabrique les installateurs, puis les installe pour vrai et les retire.
+name: Installateurs
+on:
+  workflow_call:
+    inputs:
+      signed:
+        description: Signer les mises à jour, pour une publication
+        type: boolean
+        default: false
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, bundle: nsis }
+          - { name: macos-arm64, os: macos-latest, bundle: app, image: aarch64 }
+          - { name: macos-x64, os: macos-15-intel, bundle: app, image: x64 }
+          # La plus vieille version visée : un programme fait ici marche sur
+          # les suivantes, mais pas l'inverse.
+          - { name: linux-x64, os: ubuntu-22.04, bundle: deb }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, bundle: deb }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev
+      - run: node scripts/fetch-restic.mjs
+      - run: node scripts/prepare-service.mjs
+      - run: npm ci
+        working-directory: app
+      - if: ${{ !inputs.signed }}
+        run: npx tauri build --bundles ${{ matrix.bundle }} -- --locked
+        working-directory: app
+      - if: ${{ inputs.signed }}
+        run: |
+          npx tauri build --bundles ${{ matrix.bundle }} \
+            --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - run: |
+          mkdir installateur
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Sans passer par le Finder, comme le fait Tauri : il garde parfois
+            # l'image ouverte, et la fabrication échoue.
+            mkdir image
+            cp -R target/release/bundle/macos/BackupMe.app image/
+            ln -s /Applications image/Applications
+            version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+            hdiutil create -volname BackupMe -srcfolder image -format UDZO \
+              "installateur/BackupMe_${version}_${{ matrix.image }}.dmg"
+          else
+            cp target/release/bundle/${{ matrix.bundle }}/BackupMe*.${{ matrix.bundle == 'nsis' && 'exe' || matrix.bundle }} installateur/
+          fi
+          if [ "${{ inputs.signed }}" = true ]; then
+            if [ "$RUNNER_OS" = macOS ]; then
+              # Sur Mac, la mise à jour est l'application elle-même, en archive.
+              cp target/release/bundle/macos/BackupMe.app.tar.gz installateur/BackupMe_${{ matrix.name }}.app.tar.gz
+              cp target/release/bundle/macos/BackupMe.app.tar.gz.sig installateur/BackupMe_${{ matrix.name }}.app.tar.gz.sig
+            else
+              cp target/release/bundle/${{ matrix.bundle }}/BackupMe*.sig installateur/
+            fi
+          fi
+          ls -l installateur
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installateur-${{ matrix.name }}
+          path: installateur/
+          retention-days: 14
+
+      - name: Vérifier la fenêtre, dont le code change selon le système
+        if: github.event_name == 'pull_request' && runner.os != 'Linux'
+        run: |
+          rustup component add clippy
+          cargo clippy --locked --release -p backupme-app -- -D warnings
+          cargo test --locked --release -p backupme-app
+
+      - name: Installer, mettre à jour, retirer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-Item installateur\*.exe).FullName
+          $dir = "$env:ProgramFiles\BackupMe"
+          foreach ($i in 1, 2) {
+            $p = Start-Process $setup /S -Wait -PassThru
+            if ($p.ExitCode) { throw "installation $i : $($p.ExitCode)" }
+            foreach ($t in 1..20) {
+              & "$dir\backupme-service.exe" status
+              if (!$LASTEXITCODE) { break }
+              Start-Sleep 1
+            }
+            & "$dir\backupme-service.exe" selftest
+            if ($LASTEXITCODE) { throw "essai $i" }
+          }
+          $path = (Get-CimInstance Win32_Service -Filter "Name='BackupMe'").PathName
+          if ($path -notlike "*$dir\service\backupme-service.exe*") { throw "service : $path" }
+          Start-Process "$dir\uninstall.exe" /S -Wait
+          foreach ($t in 1..30) { if (!(Test-Path $dir)) { break }; Start-Sleep 1 }
+          if (Test-Path $dir) { Get-ChildItem -Recurse $dir; throw 'il reste des fichiers' }
+          if (Get-Service BackupMe -ErrorAction SilentlyContinue) { throw 'il reste le service' }
+      - name: Installer et retirer (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach installateur/*.dmg -nobrowse -mountpoint /tmp/image
+          cp -R /tmp/image/BackupMe.app /Applications/
+          hdiutil detach /tmp/image
+          codesign --verify --deep --strict /Applications/BackupMe.app
+          S=/Applications/BackupMe.app/Contents/MacOS/backupme-service
+          sudo "$S" install
+          for i in $(seq 20); do "$S" status && break; sleep 1; done
+          "$S" selftest
+          sudo "$S" uninstall
+          test ! -e "/Library/Application Support/BackupMe/bin"
+          test ! -e /Library/LaunchDaemons/app.backupme.service.plist
+      - name: Installer, mettre à jour, retirer (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          deb="$(ls "$PWD"/installateur/*.deb)"
+          dpkg-deb --info "$deb"
+          for i in 1 2; do
+            sudo apt-get install -y -qq --reinstall "$deb"
+            for t in $(seq 20); do backupme-service status && break; sleep 1; done
+            backupme-service selftest
+          done
+          sudo apt-get remove -y -qq backup-me
+          ! systemctl cat backupme.service
+          test ! -e /usr/local/lib/backupme
+          test -e /var/lib/backupme
+          sudo apt-get purge -y -qq backup-me
+          test ! -e /var/lib/backupme
+
+  linux:
+    name: ${{ matrix.image }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:24.04", "ubuntu:26.04"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: installateur-linux-x64
+      - run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./*.deb restic xvfb dbus-x11
+          ! ldd /usr/bin/backupme-app | grep "not found"
+          backupme-service selftest-local
+          # La fenêtre s'ouvre et reste ouverte.
+          timeout 20 xvfb-run -a dbus-run-session backupme-app || test $? = 124

@@ -55,6 +55,7 @@ export interface Preferences {
   notify_success: boolean;
   stay_active: boolean;
   start_with_session: boolean;
+  check_updates: boolean;
   paused_until: string | null;
 }
 export type Alert =
@@ -92,12 +93,28 @@ export type Action =
   | "resume"
   | "remove"
   | "preferences"
+  | "export_settings"
+  | "import_settings"
   | "pause_all"
   | "resume_all"
   | "install_service"
   | "remove_service"
   | "allow_open_files"
   | "deny_open_files";
+/** Ce qu'un fichier de réglages a ajouté. */
+export interface Imported {
+  added: string[];
+  known: string[];
+  refused: string[];
+  commands: number;
+}
+export interface Update {
+  current: string;
+  /** Faux dans une copie fabriquée à la main : rien ne peut être vérifié. */
+  possible: boolean;
+  version: string | null;
+  notes: string | null;
+}
 /** Une action de l'historique. */
 export interface Entry {
   id: string;
@@ -271,6 +288,7 @@ export type Failure =
         | "keychain_missing"
         | "too_many_rights"
         | "service_outdated"
+        | "invalid_settings"
         | "deferred";
     };
 
@@ -291,6 +309,10 @@ export const api = {
   saveRecoveryKey: (name: string, text: string) =>
     invoke<boolean>("save_recovery_key", { name, text }),
   print: () => invoke<void>("print_page"),
+  exportSettings: (name: string) => invoke<boolean>("export_settings", { name }),
+  importSettings: () => invoke<Imported | null>("import_settings"),
+  checkUpdate: () => invoke<Update>("check_update"),
+  installUpdate: () => invoke<void>("install_update"),
   overview: () => invoke<Overview>("get_overview"),
   history: () => invoke<Entry[]>("get_history"),
   setOptions: (id: string, options: Options) => invoke<void>("set_options", { id, options }),
