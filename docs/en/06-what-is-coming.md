@@ -1,11 +1,6 @@
 # What is coming
 
-> **Nothing on this page is available in the application yet.** It describes planned screens, which may change. When a feature arrives, its explanation moves to the [user guide](03-user-guide.md).
-
-## Also planned
-
-- An automatic restore test every month.
-- Searching for a file in earlier versions.
+> This page shows where the project stands. Anything not marked "Done" may change. What the application already does is explained in the [user guide](03-user-guide.md).
 
 ## The planned order
 

@@ -6,6 +6,8 @@
     type Account,
     type Backup,
     type Item,
+    type Match,
+    type Matches,
     type Place,
     type Restored,
     type Source,
@@ -34,6 +36,10 @@
   let trail = $state.raw<{ name: string; path: string }[]>([]);
   let items = $state.raw<Item[] | null>(null);
   let picked = $state.raw<Set<string>>(new Set());
+  let windows = $state(false);
+  let text = $state("");
+  /** Recherche affichée à la place des versions. `null` pendant qu'elle roule. */
+  let search = $state.raw<{ text: string; matches: Matches | null } | null>(null);
   let where = $state<Place["kind"]>("beside");
   let error = $state("");
   let result = $state.raw<Restored | null>(null);
@@ -52,6 +58,8 @@
   });
   let confirming = $state.raw<string[] | null>(null);
 
+  // Une recherche échouée laisse voir les versions.
+  const looking = $derived(error ? null : search);
   const running = $derived(job.id === "restore");
   // Sur un autre ordinateur, l'emplacement d'origine n'existe pas.
   const local = $derived(source?.kind === "known");
@@ -82,7 +90,8 @@
 
   function show(s: Source): void {
     source = s;
-    versions = version = items = result = null;
+    versions = version = items = result = search = null;
+    text = "";
     picked = new Set();
     trail = [];
     if (s.kind === "opened") where = "folder";
@@ -104,6 +113,47 @@
     trail = to;
     items = null;
     void ask(api.browse(source, version, to.at(-1)?.path ?? ""), (list) => (items = list));
+  }
+
+  function look(e: SubmitEvent): void {
+    e.preventDefault();
+    if (!source) return;
+    const wanted = text.trim();
+    // Les mêmes règles que le moteur, pour dire quoi corriger.
+    if (wanted.replace(/[*?]/g, "").length < 2 || wanted.includes("/")) {
+      turn++;
+      search = null;
+      error = r.tooShort;
+      return;
+    }
+    search = { text: wanted, matches: null };
+    result = null;
+    void ask(api.search(source, wanted), (matches) => (search = { text: wanted, matches }));
+  }
+
+  function closeSearch(): void {
+    search = null;
+    enter(trail);
+  }
+
+  const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+  /** Comme la personne le connaît : `/C/Users` est écrit `C:\Users` sous Windows. */
+  function shown(path: string): string {
+    const drive = windows ? /^\/([a-z])(\/.*|)$/i.exec(path) : null;
+    return drive ? `${drive[1]}:${(drive[2] || "/").replaceAll("/", "\\")}` : path || "/";
+  }
+  const dateOf = (m: Match) => when(versions?.find((v) => v.id === m.version)?.time ?? "");
+
+  /** Ouvre la version au bon dossier, avec l'élément déjà coché. */
+  function open(m: Match): void {
+    const v = versions?.find((v) => v.id === m.version);
+    if (!v) return;
+    search = null;
+    version = v;
+    picked = new Set([m.path]);
+    result = null;
+    const path = folderOf(m.path);
+    enter(path ? [{ name: path.slice(path.lastIndexOf("/") + 1), path }] : []);
   }
 
   async function select(value: string): Promise<void> {
@@ -206,9 +256,10 @@
     asking = null;
   }
 
-  api.overview().then((o) => o.backups).then(
-    (list) => {
+  api.overview().then(
+    ({ backups: list, os }) => {
       backups = list;
+      windows = os === "windows";
       const first = list.find((b) => b.id === id) ?? list.find((b) => b.runs.length) ?? list[0];
       if (first) {
         choice = first.id;
@@ -269,7 +320,48 @@
 {#if !onServer && source && !versions && !error && !asking}<p aria-live="polite">{t.ui.loading}</p>{/if}
 {#if !onServer && versions && !versions.length}<p>{r.noVersion}</p>{/if}
 
-{#if !onServer && versions?.length && version}
+{#if !onServer && versions?.length}
+  <form class="row" role="search" onsubmit={look}>
+    <label class="field grow">
+      {r.search}
+      <input type="search" bind:value={text} placeholder={r.searchHint} maxlength="200" disabled={running} />
+    </label>
+    <button type="submit" class="secondary" disabled={running || !text.trim()}>{r.find}</button>
+  </form>
+{/if}
+
+{#if !onServer && looking}
+  <section aria-label={r.results(looking.text)}>
+    <h2>{r.results(looking.text)}</h2>
+    <p><button type="button" class="link" onclick={closeSearch}>{r.closeSearch}</button></p>
+    {#if looking.matches}
+      <ul class="items card">
+        {#each looking.matches.found as m (`${m.path} ${m.size} ${m.modified}`)}
+          <li>
+            <button type="button" class="pick found" onclick={() => open(m)}>
+              <span class="kind"><Icon name={m.folder ? "folder" : "file"} /></span>
+              <span class="name">
+                {m.name}
+                <span class="small path">{shown(folderOf(m.path))}</span>
+                <span class="small">
+                  {m.folder ? "" : `${r.modified(when(m.modified))}. `}{r.inVersions(m.count, dateOf(m))}
+                </span>
+              </span>
+              <span class={["tag", { warn: m.state !== "same" }]}>{r.states[m.state]}</span>
+              <span class="size">{m.folder ? "" : bytes(m.size)}</span>
+              <Icon name="open" size={18} />
+            </button>
+          </li>
+        {:else}
+          <li class="note">{r.nothing}</li>
+        {/each}
+      </ul>
+      {#if looking.matches.more}<p class="warn">{r.more}</p>{/if}
+    {:else}<p aria-live="polite">{r.searching}</p>{/if}
+  </section>
+{/if}
+
+{#if !onServer && versions?.length && version && !looking}
   <div class="columns">
     <section class="versions" aria-label={r.versions}>
       <h2>{r.versions}</h2>
@@ -372,7 +464,7 @@
   </div>
 {/if}
 
-{#if !onServer && versions?.length}
+{#if !onServer && versions?.length && !looking}
   <footer>
     {#if running}
       <div class="grow">

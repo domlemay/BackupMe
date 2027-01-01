@@ -58,6 +58,8 @@ function sample(lang) {
     runs: [],
     options: { schedule: daily, keep: "history", when_full: "stop", reserve: 0, paused: false },
     checked: at(-3, "20:06"),
+    tried: at(-12, "20:08"),
+    unreadable: null,
     copies: [],
     preparations: [],
     damaged: false,
@@ -163,6 +165,7 @@ function sample(lang) {
     entry("h5", "edit_options", -1, "16:20", 1, work, { scheduled: false }),
     entry("h6", "backup", -2, "09:00", 3, books, { state: "failed", error: missing, times: 3 }),
     entry("h7", "check", -3, "20:06", 310, work),
+    entry("h8", "trial", -12, "20:08", 14, work, { files: 10, version: at(-12, "20:00") }),
   ];
   const test = ["prepare", "create_repository", "backup", "verify", "reject_wrong_password", "restore", "compare"];
   return {
@@ -205,11 +208,26 @@ function sample(lang) {
         item(L("Budget annuel.xlsx", "Yearly budget.xlsx"), "changed", 212_000),
         item(L("Entente fournisseur.pdf", "Supplier agreement.pdf"), "missing", 1_400_000),
       ],
+      search: {
+        found: [
+          { ...item("Budget", "unknown", 0, true), modified: "", version: "v0", count: 6 },
+          ...[["changed", 205_000, -3, 0, 2], ["changed", 181_000, -9, 3, 1], ["changed", 164_000, -33, 4, 2]].map(
+            ([state, size, day, v, count]) => ({
+              ...item(L("Budget annuel.xlsx", "Yearly budget.xlsx"), state, size),
+              modified: at(day, "15:12"),
+              version: `v${v}`,
+              count,
+            }),
+          ),
+          { ...item(L("Budget du chalet.xlsx", "Cottage budget.xlsx"), "missing", 48_000), modified: at(-40, "10:20"), version: "v4", count: 2 },
+        ],
+        more: false,
+      },
       // Empreinte inventée.
       server_fingerprint: "SHA256:Exemple0Seulement1Exemple2Seulement3Exemple4x",
       close_vault: null,
       stop_measures: null,
-      check_update: { current: "0.9.0", possible: true, version: null, notes: null },
+      check_update: { current: "0.10.0", possible: true, version: null, notes: null },
     },
     lists: {
       [home]: folders.map(([n, s]) => folder(n, s * GB)),
@@ -221,7 +239,7 @@ function sample(lang) {
       ...inside.map(([n, s]) => [`${home}\\Documents\\${n}`, s * GB]),
     ]),
     service: {
-      status: { type: "status", service_version: "0.9.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
+      status: { type: "status", service_version: "0.10.0", restic_version: "0.20.0", uptime_seconds: 3 * 86400, os: "windows" },
       check_access: {
         type: "access",
         folders: ["Desktop", "Documents", "Downloads"].map((f) => ({ folder: f, readable: 1, denied: 0 })),
@@ -344,6 +362,15 @@ const shots = [
     go: async (p) => {
       await menu(p, 1);
       for (const n of [2, 4]) await p.locator(".items .pick").nth(n).click();
+    },
+  },
+  {
+    name: "chercher",
+    go: async (p) => {
+      await menu(p, 1);
+      await p.locator("input[type=search]").fill("budget");
+      await p.locator("form[role=search] button").click();
+      await p.locator(".found").first().waitFor();
     },
   },
   {

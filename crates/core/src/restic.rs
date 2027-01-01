@@ -4,13 +4,16 @@ use crate::{
     selection::Plan,
     server::{self, Login, Server},
 };
-use serde::{Deserialize, Serialize};
+use serde::{
+    de::{Deserializer, SeqAccess, Visitor},
+    Deserialize, Serialize,
+};
 use std::{
     ffi::OsStr,
     fmt, fs,
     io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::{Command, ExitStatus, Output, Stdio},
+    process::{ChildStdout, Command, ExitStatus, Output, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, RecvTimeoutError},
@@ -543,6 +546,53 @@ impl Repository<'_> {
         })
     }
 
+    /// Chaque élément d'une version, un à la fois : la liste peut être longue.
+    pub fn walk(
+        &self,
+        snapshot: &str,
+        cancel: &AtomicBool,
+        on_entry: &mut dyn FnMut(Entry),
+    ) -> Result<(), Error> {
+        let c = self.prepare(self.restic.quiet_command(), ["ls", "--", snapshot]);
+        stream(c, cancel, |out| {
+            for line in BufReader::new(out).split(b'\n') {
+                let line = line.map_err(Error::Start)?;
+                if has_type(&line, "node") {
+                    on_entry(parse(&line)?);
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Cherche des noms dans toutes les versions. `on_entry` reçoit aussi le
+    /// contenu des dossiers trouvés : restic le donne avec eux.
+    pub fn find(
+        &self,
+        patterns: &[String],
+        cancel: &AtomicBool,
+        on_entry: &mut dyn FnMut(&str, Entry),
+    ) -> Result<(), Error> {
+        let args = ["find", "--ignore-case", "--"];
+        let args = args.into_iter().chain(patterns.iter().map(String::as_str));
+        let c = self.prepare(self.restic.command(), args);
+        stream(c, cancel, |out| {
+            let mut reader = serde_json::Deserializer::from_reader(BufReader::new(out));
+            reader
+                .deserialize_seq(EachVersion(on_entry))
+                .map_err(|e| Error::UnexpectedOutput(e.to_string()))
+        })
+    }
+
+    /// Relit un fichier en entier sans l'écrire nulle part. Rend sa taille.
+    pub fn read_back(&self, snapshot: &str, path: &str, cancel: &AtomicBool) -> Result<u64, Error> {
+        let args = ["dump", "--", snapshot, path];
+        let c = self.prepare(self.restic.quiet_command(), args);
+        stream(c, cancel, |mut out| {
+            io::copy(&mut out, &mut io::sink()).map_err(Error::Start)
+        })
+    }
+
     /// Contrôle la structure du dépôt et relit une partie de ses données.
     /// Les `of` parties couvrent ensemble tout le dépôt.
     pub fn check_part(&self, part: u32, of: u32, cancel: &AtomicBool) -> Result<(), Error> {
@@ -627,6 +677,100 @@ struct Finished {
     stderr: String,
     summary: Option<String>,
     problems: Problems,
+}
+
+/// Résultat de `restic find`, lu une version à la fois.
+struct EachVersion<'a>(&'a mut dyn FnMut(&str, Entry));
+
+impl<'de> Visitor<'de> for EachVersion<'_> {
+    type Value = ();
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("une liste de versions")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut all: A) -> Result<(), A::Error> {
+        #[derive(Deserialize)]
+        struct Found {
+            path: String,
+            #[serde(rename = "type")]
+            kind: String,
+            #[serde(default)]
+            size: u64,
+            #[serde(default)]
+            mtime: String,
+        }
+        #[derive(Deserialize)]
+        struct Version {
+            matches: Vec<Found>,
+            snapshot: String,
+        }
+        while let Some(v) = all.next_element::<Version>()? {
+            for m in v.matches {
+                let entry = Entry {
+                    name: m.path.rsplit('/').next().unwrap_or("").to_owned(),
+                    kind: m.kind,
+                    path: m.path,
+                    size: m.size,
+                    mtime: m.mtime,
+                };
+                (self.0)(&v.snapshot, entry);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Lance restic et lit sa sortie au fil de l'eau. L'arrête sur demande.
+fn stream<T>(
+    mut c: Command,
+    cancel: &AtomicBool,
+    read: impl FnOnce(ChildStdout) -> Result<T, Error>,
+) -> Result<T, Error> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
+    let mut child = c
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(Error::Start)?;
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    let done = AtomicBool::new(false);
+    let (value, status, stderr) = thread::scope(|s| {
+        let errors = s.spawn(|| {
+            let mut text = Vec::new();
+            if let Some(mut e) = err {
+                // La fin du message suffit, mais tout est lu pour ne pas bloquer restic.
+                let _ = e.by_ref().take(64 * 1024).read_to_end(&mut text);
+                let _ = io::copy(&mut e, &mut io::sink());
+            }
+            String::from_utf8_lossy(&text).into_owned()
+        });
+        let watch = s.spawn(|| {
+            while !done.load(Ordering::Relaxed) {
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = child.kill();
+                    break;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            child.wait()
+        });
+        // Ferme la sortie en finissant : restic ne reste jamais à attendre.
+        let value = out.map(read);
+        done.store(true, Ordering::Relaxed);
+        (value, watch.join(), errors.join().unwrap_or_default())
+    });
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
+    let status = status
+        .unwrap_or_else(|_| Err(io::Error::other("restic")))
+        .map_err(Error::Start)?;
+    // L'échec de restic explique mieux qu'une sortie coupée.
+    check_status(status, &stderr)?;
+    value.unwrap_or_else(|| Err(Error::UnexpectedOutput(String::new())))
 }
 
 /// Lance restic, transmet sa progression et l'arrête sur demande.

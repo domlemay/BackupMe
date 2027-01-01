@@ -182,7 +182,11 @@ pub fn uninstall() -> Result<()> {
 pub fn install() -> Result<()> {
     use std::ffi::OsString;
     use windows_service::{
-        service::{ServiceAccess, ServiceErrorControl, ServiceInfo, ServiceStartType, ServiceType},
+        service::{
+            ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl,
+            ServiceFailureActions, ServiceFailureResetPeriod, ServiceInfo, ServiceStartType,
+            ServiceType,
+        },
         service_manager::{ServiceManager, ServiceManagerAccess},
     };
     let manager = ServiceManager::local_computer(
@@ -214,6 +218,17 @@ pub fn install() -> Result<()> {
         }
         Err(_) => manager.create_service(&info, access)?,
     };
+    // Comme sous macOS et Linux, un arrêt imprévu relance le service.
+    let again = ServiceAction {
+        action_type: ServiceActionType::Restart,
+        delay: std::time::Duration::from_secs(5),
+    };
+    handle.update_failure_actions(ServiceFailureActions {
+        reset_period: ServiceFailureResetPeriod::After(std::time::Duration::from_secs(86_400)),
+        reboot_msg: None,
+        command: None,
+        actions: Some(vec![again; 3]),
+    })?;
     handle.start::<&str>(&[])?;
     Ok(())
 }

@@ -48,7 +48,7 @@ pub struct Space {
 
 pub fn alerts(b: &Backup, p: &Preferences, space: Option<Space>, now: Timestamp) -> Vec<Alert> {
     let mut found = Vec::new();
-    if b.damaged {
+    if b.damaged || b.unreadable.is_some() {
         found.push(Alert::Damaged);
     }
     if let Some(r) = b.runs.first().filter(|r| r.outcome == Outcome::Failed) {
@@ -130,6 +130,8 @@ mod tests {
             checked: None,
             check_part: 0,
             damaged: false,
+            tried: None,
+            unreadable: None,
             copies: Vec::new(),
             preparations: Vec::new(),
             later: Default::default(),

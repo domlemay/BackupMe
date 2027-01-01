@@ -166,8 +166,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn nfc(s: &str) -> String {
+pub(crate) fn nfc(s: &str) -> String {
     s.nfc().collect()
+}
+
+pub(crate) fn nfd(s: &str) -> String {
+    s.nfd().collect()
 }
 
 /// Un seul nom, qui ne peut mener ailleurs. La liste peut venir d'un disque
@@ -754,6 +758,38 @@ impl Plain {
                 .collect()
         };
         Ok(found.into_iter().map(entry).collect())
+    }
+
+    /// Chaque élément d'une version.
+    pub(crate) fn walk(
+        &self,
+        id: &str,
+        on_entry: &mut dyn FnMut(crate::restic::Entry),
+    ) -> Result<(), Error> {
+        let index = self.index()?;
+        let (_, k) = Self::find(&index, id)?;
+        self.items(k)?.values().map(entry).for_each(on_entry);
+        Ok(())
+    }
+
+    /// Relit des fichiers de la dernière version. Rend ceux qui sont abîmés.
+    pub(crate) fn read_back(
+        &self,
+        paths: &[&str],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<String>, Error> {
+        let (index, mark) = (self.index()?, self.mark()?);
+        let all = index
+            .versions
+            .last()
+            .map_or(Ok(Items::new()), |k| self.items(k))?;
+        let mine: Vec<(String, Item)> = paths
+            .iter()
+            .filter_map(|p| all.get(*p))
+            .map(|i| (current(&mark.place(&i.path)), i.clone()))
+            .collect();
+        let bad = self.verify(&mine, cancel, &mut |_, _| {})?;
+        Ok(bad.into_iter().map(|(_, i)| i.path.clone()).collect())
     }
 
     /// Avancement d'une sauvegarde coupée, gardé sur cet ordinateur.
@@ -1426,32 +1462,52 @@ impl Plain {
 
     /// Chaque fichier rangé, dans `Fichiers` comme dans les anciennes versions.
     fn contents(&self, index: &Index, mark: &Mark) -> Result<BTreeMap<String, Item>, Error> {
-        let mut all = BTreeMap::new();
-        for (n, k) in index.versions.iter().enumerate() {
+        self.contents_and_lost(index, mark).map(|(all, _)| all)
+    }
+
+    /// Aussi, un fichier qu'une ancienne version devrait avoir, et qui n'est
+    /// plus nulle part.
+    fn contents_and_lost(
+        &self,
+        index: &Index,
+        mark: &Mark,
+    ) -> Result<(BTreeMap<String, Item>, Option<String>), Error> {
+        let (mut all, mut lost) = (BTreeMap::new(), None);
+        // Ce que donne chaque endroit, vu de la version examinée. On remonte de
+        // la plus récente à la plus ancienne, à l'inverse de `locate`.
+        let mut seen: HashMap<String, String> = HashMap::new();
+        for (n, k) in index.versions.iter().enumerate().rev() {
             let last = n + 1 == index.versions.len();
             let tree = walk(&self.spot.join(OLD).join(&k.shown.id))?;
-            if tree.is_empty() && !last {
-                continue;
-            }
             let names = Names::new(&tree);
             for (_, i) in self.items(k)?.into_iter().filter(|(_, i)| i.is_file()) {
                 let place = mark.place(&i.path);
-                if names.size(&place).is_some() {
-                    all.insert(old(&k.shown.id, &place), i);
-                } else if last {
-                    all.insert(current(&place), i);
+                let here = names.size(&place).is_some();
+                if here || last {
+                    seen.insert(nfc(&place), i.sum.clone());
+                    let at = if here {
+                        old(&k.shown.id, &place)
+                    } else {
+                        current(&place)
+                    };
+                    all.insert(at, i);
+                } else if !k.removing && seen.get(&nfc(&place)) != Some(&i.sum) {
+                    lost.get_or_insert_with(|| old(&k.shown.id, &place));
                 }
             }
         }
-        Ok(all)
+        Ok((all, lost))
     }
 
     /// Relit une part des fichiers. Un fichier abîmé est recopié si l'original
     /// n'a pas changé; sinon, le contrôle échoue.
     pub fn check_part(&self, part: u32, of: u32, cancel: &AtomicBool) -> Result<(), Error> {
         let (index, mark) = (self.index()?, self.mark()?);
-        let all: Vec<(String, Item)> = self
-            .contents(&index, &mark)?
+        let (all, lost) = self.contents_and_lost(&index, &mark)?;
+        if let Some(p) = lost {
+            return Err(damaged(&p));
+        }
+        let all: Vec<(String, Item)> = all
             .into_iter()
             .filter(|(_, i)| {
                 let n = i.sum.get(..4).and_then(|h| u32::from_str_radix(h, 16).ok());
@@ -1489,7 +1545,11 @@ impl Plain {
         on_progress: &mut dyn FnMut(u64, u64),
     ) -> Result<(), Error> {
         let (index, mark) = (self.index()?, self.mark()?);
-        let all: Vec<_> = self.contents(&index, &mark)?.into_iter().collect();
+        let (all, lost) = self.contents_and_lost(&index, &mark)?;
+        if let Some(p) = lost {
+            return Err(damaged(&p));
+        }
+        let all: Vec<_> = all.into_iter().collect();
         match self.verify(&all, cancel, on_progress)?.first() {
             Some((place, _)) => Err(damaged(place)),
             None => Ok(()),
@@ -1540,7 +1600,7 @@ impl Plain {
             None if !to.spot.children()?.is_empty() => return Err(Error::DestinationInUse),
             None => {}
         }
-        let wanted = self.contents(&index, &mark)?;
+        let (wanted, lost) = self.contents_and_lost(&index, &mark)?;
         let known = match to.spot.join(INDEX).read()? {
             None => BTreeMap::new(),
             Some(_) => {
@@ -1645,6 +1705,11 @@ impl Plain {
             }
         }
         to.save_index(&index)?;
+        // L'original a perdu des fichiers : la copie garde tout, car elle a
+        // peut-être les seuls qui restent.
+        if lost.is_some() {
+            return Ok(copied.into_inner());
+        }
         for p in there
             .keys()
             .filter(|p| known.contains_key(*p) && !wanted.contains_key(*p))

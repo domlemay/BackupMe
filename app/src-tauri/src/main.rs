@@ -21,6 +21,7 @@ use backupme_core::{
     preparation::Preparation,
     protocol::{Command, Response},
     restic::{default_binary, Progress, Restic, Snapshot},
+    search::Matches,
     selection::{Selection, Size},
     server::{self, Server},
     settings::{Options, Preferences},
@@ -53,6 +54,8 @@ struct Desk {
     measures: Mutex<HashMap<String, Flag>>,
     /// Coffre ouvert avec un mot de passe, et la sauvegarde connue s'il y a lieu.
     opened: Mutex<Option<(Option<String>, Vault)>>,
+    /// Recherche en cours : la suivante la remplace.
+    searching: Mutex<Option<Flag>>,
     /// Écran demandé par l'icône près de l'horloge.
     view: Mutex<Option<String>>,
 }
@@ -124,9 +127,18 @@ impl Desk {
         }
     }
 
+    /// Arrête la recherche en cours et la remplace par `next`.
+    fn search(&self, next: Option<Flag>) {
+        let before = std::mem::replace(&mut *hold(&self.searching), next);
+        if let Some(f) = before {
+            f.store(true, Ordering::Relaxed);
+        }
+    }
+
     /// Arrête restic avant de quitter, pour ne pas le laisser seul.
     fn stop(&self) {
         self.cancel();
+        self.search(None);
         let start = Instant::now();
         while hold(&self.busy).is_some() && start.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(50));
@@ -703,6 +715,7 @@ async fn open_vault(
 
 #[tauri::command]
 fn close_vault(desk: State<'_, Desk>) {
+    desk.search(None);
     *hold(&desk.opened) = None;
 }
 
@@ -747,6 +760,17 @@ async fn browse(
 ) -> Result<Vec<Item>, Error> {
     work(app, move |_, desk| {
         Ok(desk.vault(&source)?.browse(&version, &folder)?)
+    })
+    .await
+}
+
+/// Cherche un nom dans toutes les versions.
+#[tauri::command]
+async fn search(app: AppHandle, source: Source, text: String) -> Result<Matches, Error> {
+    let flag = Flag::default();
+    app.state::<Desk>().search(Some(flag.clone()));
+    work(app, move |_, desk| {
+        Ok(desk.vault(&source)?.search(&text, &flag)?)
     })
     .await
 }
@@ -833,6 +857,7 @@ fn main() {
                 busy: Mutex::default(),
                 measures: Mutex::default(),
                 opened: Mutex::default(),
+                searching: Mutex::default(),
                 view: Mutex::default(),
             });
             app.manage(background::Memory::default());
@@ -894,6 +919,7 @@ fn main() {
             versions,
             delete_version,
             browse,
+            search,
             restore,
             quit
         ])

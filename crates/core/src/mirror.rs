@@ -120,7 +120,8 @@ fn copy_file(
 
 /// Rend `to` identique à `from`. À tout moment, même coupée, la copie reste un
 /// coffre valide : les données arrivent avant les versions qui les citent, et
-/// partent après elles. `check` reçoit la place requise avant toute écriture.
+/// partent après elles. Ce que l'original a perdu sans ménage reste dans la
+/// copie, qui peut alors être la seule bonne. `check` reçoit la place requise avant toute écriture.
 pub fn mirror(
     from: &Spot,
     to: &Spot,
@@ -168,7 +169,15 @@ pub fn mirror(
         }
         Ok(())
     };
-    remove(3)?;
+    // Un vrai ménage laisse toujours une version et une clé, et récrit l'index
+    // avant d'effacer des données. Sinon, l'original a perdu des fichiers.
+    let emptied = [0, 3]
+        .iter()
+        .any(|k| source[*k].is_empty() && !there[*k].is_empty());
+    let pruned = !emptied && there[2].keys().any(|p| !source[2].contains_key(p));
+    if !emptied {
+        remove(3)?;
+    }
     let mut made = std::collections::BTreeSet::new();
     for (p, _) in missing.iter().flatten() {
         let up = p.rsplit_once('/').map_or("", |(up, _)| up);
@@ -192,8 +201,12 @@ pub fn mirror(
         }
         copied.files += 1;
     }
-    for kind in [2, 1, 0] {
-        remove(kind)?;
+    if pruned {
+        remove(2)?;
+        remove(1)?;
+    }
+    if !emptied {
+        remove(0)?;
     }
     Ok(copied)
 }
@@ -263,20 +276,33 @@ mod tests {
         fs::write(a.join("config"), b"un").unwrap();
         put(&a, "keys", b"cle");
         let old = put(&a, "data", b"vieux");
-        put(&a, "snapshots", b"v1");
+        let index = put(&a, "index", b"i1");
+        let version = put(&a, "snapshots", b"v1");
         fs::create_dir_all(&b).unwrap();
         let run = || copy(&a, &b);
         assert_eq!(
             run().unwrap(),
             Copied {
-                files: 3,
-                bytes: 10
+                files: 4,
+                bytes: 12
             }
         );
         assert_eq!(all(&a), all(&b));
 
-        // Une version effacée part aussi, et une copie coupée est refaite.
+        // Un fichier perdu sans ménage reste dans la copie.
+        let kept = b.join(old.strip_prefix(&a).unwrap());
         fs::remove_file(old).unwrap();
+        run().unwrap();
+        assert!(kept.exists());
+        fs::remove_file(&version).unwrap();
+        fs::remove_file(&index).unwrap();
+        run().unwrap();
+        assert_eq!(all(&b)[3].len(), 1);
+        assert!(kept.exists());
+
+        // Après un vrai ménage, il part aussi, et une copie coupée est refaite.
+        put(&a, "index", b"i2");
+        put(&a, "snapshots", b"v2");
         let cut = put(&a, "data", b"nouveau");
         let there = b.join(cut.strip_prefix(&a).unwrap());
         fs::create_dir_all(there.parent().unwrap()).unwrap();
@@ -289,7 +315,7 @@ mod tests {
         assert_eq!(
             mirror(&from, &to, &refuse, &GO, &mut |_, _| {}),
             Err(Error::NotEnoughSpace {
-                required: 7,
+                required: 11,
                 free: 0
             })
         );

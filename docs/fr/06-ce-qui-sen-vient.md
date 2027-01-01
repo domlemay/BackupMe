@@ -1,11 +1,6 @@
 # Ce qui s'en vient
 
-> **Rien sur cette page n'est encore disponible dans l'application.** Elle décrit les écrans prévus, qui peuvent changer. Quand une fonction arrive, son explication passe dans le [mode d'emploi](03-mode-emploi.md).
-
-## Aussi prévu
-
-- Un essai de restauration automatique chaque mois.
-- La recherche d'un fichier dans les anciennes versions.
+> Cette page montre où en est le projet. Ce qui n'est pas marqué « Terminé » peut changer. Ce que l'application fait déjà est expliqué dans le [mode d'emploi](03-mode-emploi.md).
 
 ## L'ordre prévu
 

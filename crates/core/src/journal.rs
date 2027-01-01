@@ -28,6 +28,8 @@ pub enum Action {
     /// Vieilles versions effacées selon les réglages.
     Clean,
     Check,
+    /// Quelques fichiers relus en entier, comme pour une restauration.
+    Trial,
     /// Mise à jour d'une copie, après une sauvegarde.
     Copy,
     QuickCopy,

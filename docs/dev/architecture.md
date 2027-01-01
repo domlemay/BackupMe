@@ -32,6 +32,8 @@ flowchart LR
 | `crates/core/src/preparation.rs` | Bases de données, machines virtuelles et commandes, avant et après une sauvegarde |
 | `crates/core/src/spot.rs` | Un endroit où ranger un coffre : dossier du disque ou dossier d'un serveur |
 | `crates/core/src/server.rs` | Connexion SFTP, clé SSH, empreinte du serveur et pont pour restic |
+| `crates/core/src/search.rs` | Recherche d'un nom dans toutes les versions |
+| `crates/core/src/trial.rs` | Essai de restauration du mois, sans rien écrire |
 | `crates/core/src/vault.rs` | Coffre ouvert : versions, contenu, restauration, clé de récupération |
 | `crates/core/src/disks.rs`, `explorer.rs` | Disques, dossiers cloud, espace libre et contenu des dossiers |
 | `crates/core/tests/sauvegarde.rs` | Parcours complets avec le vrai restic, et avec des copies lisibles dans `sauvegarde/lisible.rs` |

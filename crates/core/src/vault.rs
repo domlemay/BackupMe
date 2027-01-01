@@ -149,7 +149,7 @@ impl Vault {
         }
     }
 
-    fn with<T>(&self, f: impl FnOnce(&Repository) -> T) -> T {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&Repository) -> T) -> T {
         let cache = self.work.join("cache");
         f(&self.restic.repository(&self.path, &self.secret, &cache))
     }
@@ -271,7 +271,7 @@ impl Vault {
         Ok(items)
     }
 
-    fn state(&self, e: &crate::restic::Entry) -> ItemState {
+    pub(crate) fn state(&self, e: &crate::restic::Entry) -> ItemState {
         let Some(original) = original_path(&e.path).filter(|_| self.local) else {
             return ItemState::Unknown;
         };
@@ -344,7 +344,14 @@ impl Vault {
                     )
                 })
             };
-            if *place == Place::Replace {
+            // Remplacer sur place détruirait l'original si la sauvegarde est
+            // abîmée. C'est le dernier choix, faute de place pour une copie.
+            let size = version.summary.total_bytes_processed;
+            let direct = fs4::available_space(&target).is_ok_and(|free| {
+                let total = fs4::total_space(&target).unwrap_or(0);
+                free < size.saturating_add(backups::margin(total))
+            });
+            if *place == Place::Replace && direct {
                 done.problems.merge(run(&target)?);
                 done.paths.extend(names.iter().map(|n| target.join(n)));
                 continue;
@@ -355,7 +362,18 @@ impl Vault {
                 .prefix(".backupme-")
                 .tempdir_in(&target)
                 .map_err(disk_error)?;
-            done.problems.merge(run(waiting.path())?);
+            let problems = run(waiting.path())?;
+            let whole = problems.count == 0;
+            done.problems.merge(problems);
+            if *place == Place::Replace && whole {
+                for entry in fs::read_dir(waiting.path()).map_err(disk_error)? {
+                    let entry = entry.map_err(disk_error)?;
+                    let to = target.join(entry.file_name());
+                    put_over(&entry.path(), &to, &mut done.problems);
+                    done.paths.push(to);
+                }
+                continue;
+            }
             for entry in fs::read_dir(waiting.path()).map_err(disk_error)? {
                 let entry = entry.map_err(disk_error)?;
                 let to = free_name(&target, &entry.file_name().to_string_lossy(), label);
@@ -396,6 +414,26 @@ pub(crate) fn disk_error(e: io::Error) -> Error {
     match e.kind() {
         io::ErrorKind::StorageFull => Error::DiskFull,
         _ => failed(&e.to_string()),
+    }
+}
+
+/// Met `from` à la place de `to`. Un dossier qui existe garde ce qui n'est pas
+/// dans `from`. Ce qui ne peut pas être remplacé reste intact et est signalé.
+fn put_over(from: &Path, to: &Path, problems: &mut Problems) {
+    let is_dir = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+    let result = if is_dir(from) && is_dir(to) {
+        fs::read_dir(from).and_then(|all| {
+            for entry in all {
+                let entry = entry?;
+                put_over(&entry.path(), &to.join(entry.file_name()), problems);
+            }
+            Ok(())
+        })
+    } else {
+        fs::rename(from, to)
+    };
+    if let Err(e) = result {
+        problems.add(format!("{} : {e}", to.display()));
     }
 }
 
