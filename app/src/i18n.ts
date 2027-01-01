@@ -665,6 +665,11 @@ const fr = {
   },
   help: "Aide",
   helpPages: "Pages d’aide",
+  support: {
+    text: "BackupMe est gratuit et le restera.",
+    open: "Soutenir BackupMe",
+    failed: "Le navigateur ne s’est pas ouvert. L’adresse est dans la page « Questions et vocabulaire ».",
+  },
   title: "État du service",
   intro: "Le service fait les sauvegardes, même quand cette fenêtre est fermée.",
   checking: "Vérification…",
@@ -1363,6 +1368,11 @@ const en: typeof fr = {
   },
   help: "Help",
   helpPages: "Help pages",
+  support: {
+    text: "BackupMe is free and will stay free.",
+    open: "Support BackupMe",
+    failed: "The browser did not open. The address is in the “Questions and glossary” page.",
+  },
   title: "Service status",
   intro: "The service runs your backups, even when this window is closed.",
   checking: "Checking…",

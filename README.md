@@ -34,6 +34,10 @@ Les noms et les fichiers montrés sont des exemples. L'interface existe aussi en
 
 Toutes les pages sont dans l'[index de la documentation](docs/README.md). Le guide d'utilisation est aussi dans l'application, sous **Aide**.
 
+## Soutenir
+
+BackupMe est gratuit, sans publicité, et le restera. Si l'application vous sert, vous pouvez [soutenir le projet](docs/soutenir.md). *[Support BackupMe](docs/soutenir.md).*
+
 ## Licence
 
 [GPL v3](LICENSE). restic est distribué sous licence BSD 2.

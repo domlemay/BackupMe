@@ -16,6 +16,10 @@ Un coffre chiffré s'ouvre aussi, avec restic, un logiciel libre. Le fichier `LI
 
 Oui. C'est un logiciel libre, sous licence GPL v3. Son code est public : https://github.com/domlemay/BackupMe
 
+### Comment soutenir BackupMe ?
+
+Par un don, si vous le voulez. Rien n'est réservé aux donateurs. Le lien **Soutenir BackupMe**, au bas de chaque page de l'aide, ouvre la page de soutien dans votre navigateur : https://github.com/domlemay/BackupMe/blob/main/docs/soutenir.md
+
 ### Est-ce que mes fichiers sont envoyés quelque part ?
 
 Seulement aux endroits que vous choisissez, comme un cloud ou un serveur. BackupMe ne recueille aucune donnée sur vous. Une fois par jour, il demande à GitHub le numéro de la dernière version. Vous pouvez arrêter cette recherche dans **Réglages**.

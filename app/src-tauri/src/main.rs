@@ -44,6 +44,7 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 type Flag = Arc<AtomicBool>;
 
@@ -498,6 +499,16 @@ fn open_disk_access() {
     }
 }
 
+/// Page du dépôt, et non du service de dons : elle peut changer sans nouvelle
+/// version de l'application.
+const SUPPORT: &str = "https://github.com/domlemay/BackupMe/blob/main/docs/soutenir.md";
+
+/// Montre la page de soutien dans le navigateur. La fenêtre ne choisit pas l'adresse.
+#[tauri::command]
+fn open_support(app: AppHandle) -> bool {
+    app.opener().open_url(SUPPORT, None::<&str>).is_ok()
+}
+
 /// Écran demandé avant que la fenêtre soit prête.
 #[tauri::command]
 fn asked_view(desk: State<'_, Desk>) -> Option<String> {
@@ -855,6 +866,11 @@ fn main() {
         ))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             app.manage(Desk {
@@ -913,6 +929,7 @@ fn main() {
             toggle_pause,
             change_service,
             open_disk_access,
+            open_support,
             asked_view,
             cancel_task,
             create_backup,

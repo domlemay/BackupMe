@@ -338,6 +338,7 @@ export const api = {
   togglePause: () => invoke<void>("toggle_pause"),
   changeService: (action: ServiceAction) => invoke<void>("change_service", { action }),
   openDiskAccess: () => invoke<void>("open_disk_access"),
+  openSupport: () => invoke<boolean>("open_support"),
   askedView: () => invoke<string | null>("asked_view"),
   cancelTask: (id: string) => invoke<void>("cancel_task", { id }),
   deleteVersion: (id: string, version: string, password: string) =>

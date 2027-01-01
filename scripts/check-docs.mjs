@@ -12,7 +12,7 @@ const list = (dir) =>
 
 const help = { fr: list("docs/fr"), en: list("docs/en") };
 const dev = list("docs/dev");
-const all = ["README.md", "CONTRIBUTING.md", "docs/README.md", ...help.fr, ...help.en, ...dev];
+const all = ["README.md", "CONTRIBUTING.md", "docs/README.md", "docs/soutenir.md", ...help.fr, ...help.en, ...dev];
 const linked = new Set();
 const shown = new Set();
 
@@ -30,7 +30,7 @@ for (const file of all) {
       errors.push(`${file} : l'aide ne peut pas montrer ${href}`);
   }
   for (const [, href] of text.replace(/!\[[^\]]*\]\([^)\s]+\)/g, "").matchAll(/\]\(([^)\s]+)\)/g)) {
-    if (href.startsWith("https://")) continue;
+    if (href.startsWith("https://") || (file === "docs/soutenir.md" && href.startsWith("#"))) continue;
     const target = join(dirname(file), href);
     if (!existsSync(join(root, target))) errors.push(`${file} : lien brisé vers ${href}`);
     if (isHelp && !/^\d\d-[^/]+\.md$/.test(href))
