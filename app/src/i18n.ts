@@ -2,6 +2,7 @@ import type { Failure, Schedule } from "./api";
 
 const fr = {
   ui: {
+    version: (v: string) => `Version ${v}`,
     backups: "Mes sauvegardes",
     restore: "Restaurer",
     settings: "Réglages",
@@ -210,11 +211,12 @@ const fr = {
   settings: {
     title: "Réglages",
     intro: "Ils s’appliquent à toutes vos sauvegardes.",
+    background: "Quand vous fermez la fenêtre",
     start: "Démarrage",
     startWith: "Afficher l’icône de BackupMe à l’ouverture de session",
     startWithHelp: "Les sauvegardes prévues se font même sans elle, et même si personne n’a ouvert de session.",
-    stay: "Rester actif quand la fenêtre est fermée",
-    stayHelp: "L’icône près de l’horloge montre que tout va bien, et les alertes continuent.",
+    stay: "Garder BackupMe actif en arrière-plan",
+    stayHelp: "L’icône reste près de l’horloge et les alertes continuent. Sans cette option, fermer la fenêtre quitte BackupMe. Les sauvegardes prévues se font quand même, par le service.",
     speed: "Vitesse",
     speeds: { quiet: "Discrète", normal: "Normale", max: "Maximale" },
     speedHelp: {
@@ -666,9 +668,15 @@ const fr = {
   help: "Aide",
   helpPages: "Pages d’aide",
   support: {
-    text: "BackupMe est gratuit et le restera.",
-    open: "Soutenir BackupMe",
-    failed: "Le navigateur ne s’est pas ouvert. L’adresse est dans la page « Questions et vocabulaire ».",
+    menu: "Faire un don",
+    title: "Soutenir BackupMe",
+    text: "BackupMe est gratuit et le restera. Aucune fonction n’est réservée aux donateurs.",
+    use: "Les dons paient d’abord les frais du projet, puis les corrections et les nouvelles fonctions.",
+    how: "Vous choisissez le montant, une fois ou chaque mois, sur la page sécurisée de GitHub. Elle s’ouvre dans votre navigateur et demande un compte GitHub, qui est gratuit. BackupMe ne voit jamais votre carte.",
+    open: "Choisir un montant",
+    other: "Aider autrement",
+    close: "Plus tard",
+    failed: "Le navigateur ne s’est pas ouvert. L’adresse est dans la page « Questions et vocabulaire » de l’aide.",
   },
   title: "État du service",
   intro: "Le service fait les sauvegardes, même quand cette fenêtre est fermée.",
@@ -715,6 +723,7 @@ const fr = {
 
 const en: typeof fr = {
   ui: {
+    version: (v) => `Version ${v}`,
     backups: "My backups",
     restore: "Restore",
     settings: "Settings",
@@ -920,11 +929,12 @@ const en: typeof fr = {
   settings: {
     title: "Settings",
     intro: "They apply to all your backups.",
+    background: "When you close the window",
     start: "Startup",
     startWith: "Show the BackupMe icon when you sign in",
     startWithHelp: "Planned backups run even without it, and even when nobody is signed in.",
-    stay: "Stay active when the window is closed",
-    stayHelp: "The icon near the clock shows that all is well, and alerts keep coming.",
+    stay: "Keep BackupMe active in the background",
+    stayHelp: "The icon stays near the clock and alerts keep coming. Without this option, closing the window quits BackupMe. Planned backups still run, through the service.",
     speed: "Speed",
     speeds: { quiet: "Quiet", normal: "Normal", max: "Maximum" },
     speedHelp: {
@@ -1369,9 +1379,15 @@ const en: typeof fr = {
   help: "Help",
   helpPages: "Help pages",
   support: {
-    text: "BackupMe is free and will stay free.",
-    open: "Support BackupMe",
-    failed: "The browser did not open. The address is in the “Questions and glossary” page.",
+    menu: "Donate",
+    title: "Support BackupMe",
+    text: "BackupMe is free and will stay free. No feature is reserved for donors.",
+    use: "Donations first cover the project’s costs, then fixes and new features.",
+    how: "You choose the amount, once or every month, on GitHub’s secure page. It opens in your browser and needs a GitHub account, which is free. BackupMe never sees your card.",
+    open: "Choose an amount",
+    other: "Other ways to help",
+    close: "Later",
+    failed: "The browser did not open. The address is in the “Questions and glossary” help page.",
   },
   title: "Service status",
   intro: "The service runs your backups, even when this window is closed.",

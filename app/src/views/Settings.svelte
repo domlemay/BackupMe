@@ -49,9 +49,13 @@
 
 {#if p}
   <section class="card pad">
+    <h2>{s.background}</h2>
+    {@render toggle(s.stay, s.stayHelp, p.stay_active, (on) => set({ stay_active: on }))}
+  </section>
+
+  <section class="card pad">
     <h2>{s.start}</h2>
     {@render toggle(s.startWith, s.startWithHelp, p.start_with_session, (on) => set({ start_with_session: on }))}
-    {@render toggle(s.stay, s.stayHelp, p.stay_active, (on) => set({ stay_active: on }))}
   </section>
 
   <section class="card pad">

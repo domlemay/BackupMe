@@ -10,7 +10,7 @@ Le service tourne avec les droits du système. Une erreur dans son code peut exp
 4. **Aucun programme privilégié dans un dossier modifiable par un simple utilisateur.** L'installation copie le service et restic dans un dossier réservé aux administrateurs.
 5. **Aucune erreur cachée.** Un fichier qui n'a pas pu être lu doit être signalé, même si le reste a réussi. restic l'indique par le code de sortie 3.
 6. **Aucun nom de compte ni contenu personnel dans une réponse ouverte à tous les comptes.**
-7. **Aucun contenu externe dans la fenêtre.** Sa politique de contenu (CSP) limite les sources à l'application. L'aide est convertie à la compilation. Le seul lien vers un site, **Soutenir BackupMe**, s'ouvre dans le navigateur, et son adresse est fixée dans `main.rs`.
+7. **Aucun contenu externe dans la fenêtre.** Sa politique de contenu (CSP) limite les sources à l'application. L'aide est convertie à la compilation. Les seuls liens vers un site, ceux de la fenêtre **Soutenir BackupMe**, s'ouvrent dans le navigateur, et leurs adresses sont fixées dans `main.rs`. Un paiement ne se fait jamais dans l'application : elle verrait passer un numéro de carte ou un mot de passe GitHub.
 
 ## Protections en place
 

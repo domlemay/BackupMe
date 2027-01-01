@@ -10,6 +10,9 @@ This page describes the current version of BackupMe, screen by screen. It will g
 - **Settings** controls speed and alerts, and shows whether the service is running.
 - **Help** contains the pages you are reading now. They are included in the application and can be read offline.
 - **Update** appears under **Help** only when a new version is ready.
+- **Donate**, at the bottom, explains how to support BackupMe. You never have to.
+
+The version number is at the very bottom of the menu.
 
 The window is in French if your system is in French, and in English otherwise.
 
@@ -307,7 +310,7 @@ When a planned backup fails several times on the same day for the same reason, a
 
 ## The icon near the clock
 
-BackupMe stays active when you close the window. Its icon shows how your backups are doing, and its menu lets you:
+BackupMe stays active when you close the window, unless you clear **Keep BackupMe active in the background** in **Settings**. Its icon shows how your backups are doing, and its menu lets you:
 
 - reopen the window, with **Open BackupMe**;
 - get files back, with **Restore files**;
@@ -330,8 +333,8 @@ The **Settings** screen applies to all your backups.
 
 | Setting | Effect |
 | --- | --- |
+| Keep BackupMe active in the background | When checked, the icon and alerts stay after you close the window. When cleared, closing the window quits BackupMe. Planned backups still run, through the service |
 | Show the BackupMe icon when you sign in | Shows the icon and alerts as soon as you arrive |
-| Stay active when the window is closed | Keeps the icon and alerts |
 | Speed | **Quiet** lets your other programs go first. **Maximum** finishes as fast as possible |
 | Write limit | Slows down copying to the drive. 0 for no limit |
 | Wait when the computer is on battery | The backup runs once the computer is plugged in |

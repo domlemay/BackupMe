@@ -71,6 +71,7 @@ p { color: var(--muted); text-wrap: pretty; }
 .entry.update { margin-top: 12px; border: 1px solid #f2c26b; color: #ffd995; }
 .entry:disabled { cursor: default; }
 .bottom { margin-top: auto; }
+.version-number { padding: 8px 12px 0; color: #cfe2de; font-size: 13px; user-select: text; }
 .dot {
   display: flex;
   align-items: center;

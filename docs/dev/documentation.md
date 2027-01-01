@@ -7,7 +7,7 @@ Une page d'utilisateur est écrite une seule fois. GitHub et la section **Aide**
 | `docs/fr`, `docs/en` | Utilisateurs | Français et anglais | Oui |
 | `docs/dev`, `CONTRIBUTING.md` | Développeurs | Français | Non |
 
-`docs/soutenir.md` est à part : le lien **Soutenir BackupMe** de l'aide l'ouvre dans le navigateur. Son adresse est dans les versions déjà installées (`SUPPORT`, dans `app/src-tauri/src/main.rs`) : ne déplacez pas ce fichier.
+`docs/soutenir.md` est à part : le bouton **Aider autrement** de la fenêtre **Soutenir BackupMe** l'ouvre dans le navigateur. Son adresse est dans les versions déjà installées (`open_support`, dans `app/src-tauri/src/main.rs`) : ne déplacez pas ce fichier.
 
 `app/vite-help.ts` convertit le Markdown à la compilation. `app/src/help.ts` affiche le résultat.
 
