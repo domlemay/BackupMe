@@ -17,6 +17,8 @@ Ces pages ne demandent aucune connaissance en programmation. Elles sont aussi da
 | Trouver une réponse ou un mot | [Questions et vocabulaire](fr/05-questions-et-vocabulaire.md) | [Questions and glossary](en/05-questions-and-glossary.md) |
 | Voir ce qui est prévu | [Ce qui s'en vient](fr/06-ce-qui-sen-vient.md) | [What is coming](en/06-what-is-coming.md) |
 
+Pour aider le projet par un don ou autrement : [Soutenir BackupMe](soutenir.md) (*Support BackupMe*).
+
 ## Développer BackupMe
 
 | Vous voulez | Page |

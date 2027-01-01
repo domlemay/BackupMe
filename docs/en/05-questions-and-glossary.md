@@ -16,6 +16,10 @@ An encrypted vault opens too, with restic, a free program. The `LISEZ-MOI.txt` f
 
 Yes. It is free software under the GPL v3 licence. Its code is public: https://github.com/domlemay/BackupMe
 
+### How can I support BackupMe?
+
+With a donation, if you wish. Nothing is reserved for donors. The **Support BackupMe** link, at the bottom of every help page, opens the support page in your browser: https://github.com/domlemay/BackupMe/blob/main/docs/soutenir.md
+
 ### Are my files sent anywhere?
 
 Only to the places you choose, such as a cloud or a server. BackupMe collects no data about you. Once a day, it asks GitHub for the latest version number. You can stop this check in **Settings**.
