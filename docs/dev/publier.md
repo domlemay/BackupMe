@@ -9,7 +9,8 @@ L'application n'installe une mise à jour que si elle est signée par cette clé
 1. Dans `app`, lancez `npx tauri signer generate -w ../../backupme-maj.key` et choisissez un long mot de passe.
 2. Sur GitHub, dans **Settings**, **Secrets and variables**, **Actions**, créez deux secrets : `TAURI_SIGNING_PRIVATE_KEY`, avec le contenu de `backupme-maj.key`, et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, avec le mot de passe.
 3. Mettez le contenu de `backupme-maj.key.pub` dans `plugins.updater.pubkey` de `app/src-tauri/tauri.conf.json`. Cette partie est publique.
-4. Gardez la clé et son mot de passe à deux endroits sûrs, hors de l'ordinateur. Ne les mettez jamais dans le dépôt.
+4. Dans l'onglet **Actions**, ouvrez **Publier** et cliquez sur **Run workflow** : il vérifie que les deux secrets répondent à la clé publique, sans rien publier.
+5. Gardez la clé et son mot de passe à deux endroits sûrs, hors de l'ordinateur. Ne les mettez jamais dans le dépôt.
 
 Tant que la clé publique est vide, l'application ne cherche aucune mise à jour et `publier.yml` refuse de continuer.
 
@@ -18,7 +19,7 @@ Tant que la clé publique est vide, l'application ne cherche aucune mise à jour
 1. Changez le numéro dans `Cargo.toml` et `app/package.json`, puis lancez `cargo check` et `npm install` pour les fichiers de verrouillage.
 2. Cherchez les failles connues des dépendances : `cargo audit` et `npm audit --omit=dev`.
 3. Fusionnez dans `main` quand tous les tests passent.
-4. Ajoutez l'étiquette : `git tag v0.8.0 && git push origin v0.8.0`. Une étiquette `v*` ne peut être ni déplacée ni supprimée : vérifiez d'abord que la clé des mises à jour est en place, sinon ce numéro est perdu.
+4. Ajoutez l'étiquette : `git tag v0.8.0 && git push origin v0.8.0`. Une étiquette `v*` ne peut être ni déplacée ni supprimée : lancez d'abord la vérification de la clé, comme à l'étape 4 plus haut, sinon ce numéro peut être perdu.
 5. `publier.yml` fabrique les installateurs, les essaie, signe les mises à jour et prépare un brouillon dans **Releases**.
 6. Téléchargez et essayez les installateurs du brouillon. Écrivez ce qui change, pour les personnes qui utilisent BackupMe.
 7. Cliquez sur **Publish release**, avec **Set as the latest release**. Ne cochez pas **Set as a pre-release** : l'application lit `latest.json` dans la dernière version, et GitHub en exclut les préversions.

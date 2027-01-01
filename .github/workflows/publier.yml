@@ -1,9 +1,11 @@
 # Une étiquette « v1.2.3 » prépare une publication en brouillon. Une personne la
-# relit et la publie elle-même sur GitHub.
+# relit et la publie elle-même sur GitHub. Lancé à la main, il vérifie seulement
+# la clé des mises à jour.
 name: Publier
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: read
 defaults:
@@ -15,12 +17,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       # Sans cette clé, l'application publiée ne pourrait plus se mettre à jour.
-      - run: jq -e '.plugins.updater.pubkey != ""' app/src-tauri/tauri.conf.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: app
+      - run: node scripts/check-key.mjs
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
   installers:
     name: Installateurs
     needs: version
+    if: github.ref_type == 'tag'
     uses: ./.github/workflows/installateurs.yml
     with:
       signed: true
