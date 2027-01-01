@@ -16,6 +16,10 @@ pub enum Alert {
     Failed {
         error: Option<Error>,
     },
+    /// Ce qui devait repartir après la sauvegarde n'est pas reparti.
+    AfterFailed {
+        error: Error,
+    },
     /// Rien n'a réussi depuis plusieurs jours, malgré l'horaire.
     Late {
         days: i64,
@@ -51,6 +55,9 @@ pub fn alerts(b: &Backup, p: &Preferences, space: Option<Space>, now: Timestamp)
         found.push(Alert::Failed {
             error: r.error.clone(),
         });
+    }
+    if let Some(error) = b.runs.first().and_then(|r| r.after.clone()) {
+        found.push(Alert::AfterFailed { error });
     }
     for c in &b.copies {
         if let Some(error) = &c.error {
@@ -101,6 +108,7 @@ mod tests {
             problems: Problems::default(),
             error: None,
             upkeep: None,
+            after: None,
             scheduled: true,
         }
     }
@@ -123,6 +131,8 @@ mod tests {
             check_part: 0,
             damaged: false,
             copies: Vec::new(),
+            preparations: Vec::new(),
+            later: Default::default(),
         }
     }
 

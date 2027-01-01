@@ -26,6 +26,14 @@ La sauvegarde principale n'est pas touchée. Dans **Détails**, la section **Cop
 2. Cliquez sur **Sauvegarder maintenant**. La copie se fait à la fin.
 3. Si cet endroit n'existe plus, cliquez sur **Retirer** à côté de la copie, puis ajoutez-en une autre.
 
+## Une base de données ou une machine virtuelle pose problème
+
+Le message donne le nom de l'élément et ce que son programme a répondu.
+
+- **Le programme est introuvable.** Installez les outils de la base sur cet ordinateur, comme `mysqldump` ou `pg_dump`.
+- **L'accès est refusé.** Rangez le mot de passe comme l'explique la partie « Si la base demande un mot de passe » du [mode d'emploi](03-mode-emploi.md).
+- **La remise en marche a échoué.** Vos fichiers sont sauvegardés, mais la machine est peut-être restée arrêtée. Démarrez-la depuis VirtualBox. Sous Linux, cela arrive si votre session n'est pas ouverte pendant la sauvegarde.
+
 ## Il manque de la place
 
 BackupMe s'arrête avant de remplir le disque et n'efface rien sans votre accord. Vous avez trois choix :

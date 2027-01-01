@@ -29,6 +29,7 @@ flowchart LR
 | `crates/core/src/copies.rs` | Copies après chaque sauvegarde, copie du mois et copie rapide |
 | `crates/core/src/mirror.rs` | Copie d'un coffre fichier par fichier, chacun vérifié par son empreinte |
 | `crates/core/src/plain.rs` | Copies lisibles : fichiers actuels, versions datées, restauration, contrôle et copies |
+| `crates/core/src/preparation.rs` | Bases de données, machines virtuelles et commandes, avant et après une sauvegarde |
 | `crates/core/src/spot.rs` | Un endroit où ranger un coffre : dossier du disque ou dossier d'un serveur |
 | `crates/core/src/server.rs` | Connexion SFTP, clé SSH, empreinte du serveur et pont pour restic |
 | `crates/core/src/vault.rs` | Coffre ouvert : versions, contenu, restauration, clé de récupération |
@@ -63,6 +64,24 @@ Un échec est repris après 15 minutes, 1 heure et 4 heures. Sur batterie ou en 
 ### Fichiers ouverts sous Windows
 
 restic lit un fichier verrouillé grâce à un cliché instantané (VSS), réservé aux administrateurs. L'option donne donc à l'exécutant le jeton complet du compte. Elle est éteinte au départ, et seul un administrateur peut l'allumer. Sans elle, l'exécutant perd le groupe des administrateurs et tous les privilèges.
+
+## Bases de données, machines virtuelles et commandes
+
+`Backup.preparations` liste ce qu'il faut faire autour d'une sauvegarde. `Prepared` s'en charge, une fois la destination jointe et le coffre ouvert : rien n'est arrêté pour une sauvegarde impossible.
+
+1. `before` exporte les bases, suspend les machines et lance les commandes, dans l'ordre. Un échec arrête la sauvegarde.
+2. `add_to` ajoute les exports et les dossiers des machines aux fichiers cochés. Un export que les noms à ignorer excluent est une erreur.
+3. `finish` remet tout en marche, du dernier au premier, même après un échec ou un arrêt demandé. Son échec va dans `Run.after` et donne une alerte.
+
+- **Exports.** Ils passent par `~/BackupMe exports/<sauvegarde>`, effacé ensuite. Le marqueur `travail/<id>.exports` prouve que ce dossier est à BackupMe. Sans lui, le dossier vient d'une restauration : il est renommé, jamais effacé.
+- **Droits.** Avec des préparations, `Backups::run` refuse de tourner avec les droits d'administrateur des fichiers ouverts. Le service relance alors l'exécutant sans eux.
+- **Arrêt.** `Progress.closing` dit au service que la remise en marche a commencé. Il ne tue pas l'exécutant pendant ce temps.
+- **Versions différentes.** La fenêtre et le service écrivent le même `sauvegardes.json`. Un champ inconnu de `Backup` est gardé dans `later`. La version 0.6 ne le faisait pas : la fenêtre refuse donc d'ajouter une préparation tant que le service n'est pas à jour.
+- **VirtualBox sous Linux.** Le service interdit de gagner des droits (`NoNewPrivileges`), ce que VirtualBox fait pour démarrer une machine. `systemd-run --user` la démarre donc depuis la session de la personne.
+
+`preparation.rs`, dans les tests, utilise de vraies bases si `BACKUPME_MYSQL` et `BACKUPME_POSTGRES` donnent un nom de base. Cette base est effacée, puis recréée. VirtualBox y est remplacé par un faux programme.
+
+Pour un nouveau type, ajoutez une variante à `Preparation`, puis son nom et son aide dans `preparations` de `i18n.ts`.
 
 ## Copies lisibles
 

@@ -116,6 +116,15 @@ impl Selection {
             .collect()
     }
 
+    /// Le nom à ignorer qui vise ce fichier, s'il y en a un.
+    pub(crate) fn skips(&self, name: &str) -> Option<String> {
+        let name = name.to_lowercase();
+        let mut names = self.names().into_iter();
+        names
+            .find(|n| matches(&n.to_lowercase(), &name))
+            .map(str::to_owned)
+    }
+
     fn tree(&self) -> Node {
         let mut root = Node::default();
         for (path, included) in &self.rules {

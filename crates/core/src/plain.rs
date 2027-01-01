@@ -978,6 +978,7 @@ impl Plain {
                 files_done: files.load(Ordering::Relaxed),
                 total_bytes: required,
                 bytes_done: done.min(required),
+                closing: false,
             });
         };
         tick();
@@ -1220,6 +1221,7 @@ impl Plain {
                 files_done: count.load(Ordering::Relaxed),
                 total_bytes: total,
                 bytes_done: done,
+                closing: false,
             });
         };
         let give = |(i, from): &(&Item, Option<String>)| -> Result<(), Error> {

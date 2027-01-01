@@ -120,6 +120,8 @@ pub struct Progress {
     pub files_done: u64,
     pub total_bytes: u64,
     pub bytes_done: u64,
+    /// La copie est finie : il reste à remettre en marche ce qui a été arrêté.
+    pub closing: bool,
 }
 
 /// Une version enregistrée dans le dépôt.

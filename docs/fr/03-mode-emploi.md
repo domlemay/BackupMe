@@ -186,6 +186,57 @@ La clé contient alors toute la sauvegarde, avec ses versions. Refaire la copie 
 
 Chaque copie s'ouvre comme la sauvegarde principale : dans **Restaurer**, choisissez **Ouvrir une autre sauvegarde…**, puis entrez le même mot de passe ou la même clé de récupération. Une copie prend la forme de la sauvegarde principale : des copies lisibles donnent des copies lisibles, qui s'ouvrent sans mot de passe.
 
+### Bases de données et machines virtuelles
+
+Une base de données ou une machine virtuelle en marche change sans arrêt. Copier ses fichiers tels quels donne souvent une copie inutilisable. Dans **Détails**, la section **Bases de données et machines virtuelles** règle ce problème.
+
+1. Cliquez sur **Ajouter** et choisissez le type.
+2. Écrivez le nom de la base ou de la machine, comme il apparaît dans son programme.
+3. Cliquez sur **Vérifier et ajouter**. BackupMe s'assure qu'il la trouve, sans rien changer.
+
+![La section Bases de données et machines virtuelles, avec une base MySQL et une machine VirtualBox](../images/fr/preparations.webp)
+
+| Type | Ce que BackupMe fait à chaque sauvegarde |
+| --- | --- |
+| MySQL ou MariaDB | Exporte la base dans un fichier `.sql`, sans l'arrêter |
+| PostgreSQL | Exporte la base dans un fichier `.dump`, sans l'arrêter |
+| VirtualBox | Met la machine en pause si elle est en marche, copie son dossier et ses disques, puis la redémarre sans fenêtre. Pour la revoir, cliquez sur **Afficher** dans VirtualBox |
+| Vos commandes | Lance vos commandes avant la copie, puis celles d'après, même si la copie échoue |
+
+Si une de ces étapes échoue avant la copie, la sauvegarde s'arrête et BackupMe vous avertit. Il ne garde jamais un vieil export en vous laissant croire qu'il est récent.
+
+Les exports passent par le dossier `BackupMe exports` de votre dossier personnel, et en sont effacés une fois copiés. Prévoyez assez de place sur l'ordinateur pour le plus gros.
+
+> **À savoir :** ces programmes tournent avec vos droits ordinaires. Une sauvegarde qui en utilise ne copie donc pas les fichiers ouverts, même si ce réglage est activé. Gardez les fichiers d'Outlook dans une autre sauvegarde.
+
+#### Si la base demande un mot de passe
+
+BackupMe ne demande et ne garde aucun mot de passe de base de données. Il se range une seule fois, dans le fichier prévu par l'outil.
+
+- **MySQL :** ouvrez un terminal et lancez `mysql_config_editor set --login-path=client --user=NOM --password`, où `NOM` est l'utilisateur de la base.
+- **MariaDB, sous macOS et Linux :** créez le fichier `.my.cnf` dans votre dossier personnel, avec les lignes `[client]`, `user=NOM` et `password=MOT_DE_PASSE`. Lancez ensuite `chmod 600 ~/.my.cnf`.
+- **PostgreSQL :** ajoutez la ligne `localhost:5432:BASE:NOM:MOT_DE_PASSE` au fichier `~/.pgpass`, puis lancez `chmod 600 ~/.pgpass`. Sous Windows, le fichier est `%APPDATA%\postgresql\pgpass.conf`. Dans **Autre utilisateur ou autre serveur**, écrivez aussi le nom d'utilisateur et l'adresse `localhost`.
+
+#### Remettre une base ou une machine en place
+
+Récupérez d'abord son fichier ou son dossier dans **Restaurer**, comme n'importe quel autre. Ensuite :
+
+- **MySQL ou MariaDB :** `mysql < boutique.sql`. Les tables du même nom sont remplacées.
+- **PostgreSQL :** `pg_restore --create -d postgres boutique.dump`. Si la base existe encore, renommez-la d'abord.
+- **VirtualBox :** dans le menu **Machine**, choisissez **Ajouter**, puis le fichier `.vbox` du dossier restauré.
+
+Faites cet essai une fois, sur un autre ordinateur si possible, avant de compter sur la sauvegarde.
+
+#### Vos commandes
+
+Chaque ligne se lance si la précédente a réussi. Ce que vous écrivez dans le dossier `BACKUPME_EXPORT` est sauvegardé, puis effacé. Par exemple, sous macOS ou Linux :
+
+```
+sqlite3 ~/boutique.db ".backup '$BACKUPME_EXPORT/boutique.db'"
+```
+
+Sous Windows, ce dossier s'écrit `%BACKUPME_EXPORT%`. Les commandes d'avant ont 4 heures pour finir, et celles d'après, 30 minutes.
+
 ## Voir l'historique
 
 **Historique** montre chaque action faite par vous ou par BackupMe, de la plus récente à la plus ancienne : sauvegardes, copies, restaurations, ménage des anciennes versions, contrôles des données et changements de réglages.

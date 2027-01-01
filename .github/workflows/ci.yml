@@ -43,6 +43,24 @@ jobs:
           sudo ssh-keygen -A
           sudo /usr/sbin/sshd -p 2222 -o ListenAddress=127.0.0.1 -o PasswordAuthentication=yes -o UsePAM=no -o PidFile=none
           echo "BACKUPME_COMPTE=essaisftp:$mot@127.0.0.1:2222" >> "$GITHUB_ENV"
+      - name: Démarrer MySQL et PostgreSQL (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start mysql postgresql
+          mot="essai-$(openssl rand -hex 12)"
+          mysql --user=root --password=root -e "CREATE USER essai@localhost IDENTIFIED BY '$mot'; GRANT ALL ON *.* TO essai@localhost"
+          printf '[client]\nuser=essai\npassword=%s\n' "$mot" > ~/.my.cnf
+          chmod 600 ~/.my.cnf
+          sudo -u postgres createuser --superuser "$USER"
+          echo "BACKUPME_MYSQL=essai_clients" >> "$GITHUB_ENV"
+          echo "BACKUPME_POSTGRES=essai_clients" >> "$GITHUB_ENV"
+      - name: Démarrer PostgreSQL (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-Service 'postgresql*' | Set-Service -StartupType Manual -PassThru | Start-Service
+          "$env:PGBIN" >> $env:GITHUB_PATH
+          "BACKUPME_POSTGRES=essai_clients" >> $env:GITHUB_ENV
       - name: Tests, dont un cycle complet avec restic
         run: |
           export BACKUPME_RESTIC="$PWD/vendor/restic/restic${{ runner.os == 'Windows' && '.exe' || '' }}"

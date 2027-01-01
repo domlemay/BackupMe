@@ -4,7 +4,6 @@
 
 ## Aussi prévu
 
-- Des modèles pour sauvegarder les bases de données et les machines virtuelles.
 - Un essai de restauration automatique chaque mois.
 - La recherche d'un fichier dans les anciennes versions.
 
@@ -16,8 +15,8 @@
 | 2. Sauvegarder et restaurer | Vos vrais fichiers, dans un coffre chiffré sur un disque local. Terminé |
 | 3. Automatique et surveillé | L'horaire, les alertes, l'espace disque et les anciennes versions. Terminé |
 | 4. Toutes les destinations | USB, NAS, cloud, serveurs, copies supplémentaires et copie complète du mois. Terminé |
-| 5. Copies lisibles | Des copies qui s'ouvrent sans BackupMe. Terminé, c'est la version actuelle |
-| 6. Bases de données et machines virtuelles | Des commandes avant et après la sauvegarde |
+| 5. Copies lisibles | Des copies qui s'ouvrent sans BackupMe. Terminé |
+| 6. Bases de données et machines virtuelles | MySQL, PostgreSQL, VirtualBox et vos propres commandes. Terminé, c'est la version actuelle |
 | 7. Bêta publique | Des installateurs pour Windows, macOS et Linux |
 | 8. Version 1.0 | Des applications signées, reconnues par Windows et macOS |
 

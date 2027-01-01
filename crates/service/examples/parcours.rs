@@ -10,6 +10,8 @@
 //!
 //! `parcours --autre` vérifie qu'un autre compte ne voit et ne lance rien.
 
+#[cfg(windows)]
+use backupme_core::preparation::Preparation;
 use backupme_core::{
     backups::{Backups, Format, Launch, NewBackup, Outcome, Run, Secrets},
     client,
@@ -171,6 +173,24 @@ fn main() -> Outcomes<()> {
         let with = run()?;
         assert_eq!(with.outcome, Outcome::Success, "{with:?}");
         println!("Fichier ouvert sauvegardé : {with:?}");
+        // Un programme choisi par la personne ne reçoit pas ces droits. Cette
+        // question est réservée aux administrateurs, ce que nous sommes ici.
+        let admin = "fsutil dirty query %SystemDrive%";
+        let asked = std::process::Command::new("cmd")
+            .args(["/C", admin])
+            .output()?;
+        assert!(asked.status.success(), "{asked:?}");
+        app.add_preparation(
+            &b.id,
+            Preparation::Command {
+                before: format!("{admin} && exit 1 || cd ."),
+                after: String::new(),
+            },
+        )
+        .map_err(text)?;
+        let ordinary = run()?;
+        assert_eq!(ordinary.outcome, Outcome::Incomplete, "{ordinary:?}");
+        println!("Commande sans droits d'administrateur : {ordinary:?}");
         tasks(Command::Withdraw { id: b.id })?;
         return Ok(());
     }

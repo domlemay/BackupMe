@@ -13,7 +13,9 @@
       ? t.home.running(percent(work.share))
       : work.stage === "queued"
         ? t.home.queued
-        : t.home.preparing}
+        : work.stage === "closing"
+          ? t.home.closing
+          : t.home.preparing}
   </strong>
   {#if work.stage === "copy"}<span>{t.home.done(bytes(work.done), bytes(work.total))}</span>{/if}
 </div>

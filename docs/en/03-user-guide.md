@@ -186,6 +186,57 @@ The key then holds the whole backup, with its versions. Copying to the same key 
 
 Every copy opens like the main backup: in **Restore**, choose **Open another backup…**, then enter the same password or recovery key. A copy takes the form of the main backup: readable copies give readable copies, which open without a password.
 
+### Databases and virtual machines
+
+A running database or virtual machine changes all the time. Copying its files as they are often gives a copy that cannot be used. In **Details**, the **Databases and virtual machines** section solves this.
+
+1. Click **Add** and choose the type.
+2. Type the name of the database or machine, as its own program shows it.
+3. Click **Check and add**. BackupMe makes sure it can find it, without changing anything.
+
+![The Databases and virtual machines section, with a MySQL database and a VirtualBox machine](../images/en/preparations.webp)
+
+| Type | What BackupMe does at each backup |
+| --- | --- |
+| MySQL or MariaDB | Exports the database to an `.sql` file, without stopping it |
+| PostgreSQL | Exports the database to a `.dump` file, without stopping it |
+| VirtualBox | Pauses the machine if it is running, copies its folder and disks, then starts it again without a window. To see it again, click **Show** in VirtualBox |
+| Your commands | Runs your commands before the copy, then the ones for after, even if the copy fails |
+
+If one of these steps fails before the copy, the backup stops and BackupMe warns you. It never keeps an old export while letting you believe it is recent.
+
+Exports go through the `BackupMe exports` folder in your home folder, and are deleted from it once copied. Keep enough space on the computer for the largest one.
+
+> **Good to know:** these programs run with your ordinary rights. A backup that uses them therefore does not copy open files, even if that setting is on. Keep Outlook's files in another backup.
+
+#### If the database asks for a password
+
+BackupMe never asks for a database password and keeps none. It is stored once, in the file the tool expects.
+
+- **MySQL:** open a terminal and run `mysql_config_editor set --login-path=client --user=NAME --password`, where `NAME` is the database user.
+- **MariaDB, on macOS and Linux:** create the file `.my.cnf` in your home folder, with the lines `[client]`, `user=NAME` and `password=PASSWORD`. Then run `chmod 600 ~/.my.cnf`.
+- **PostgreSQL:** add the line `localhost:5432:DATABASE:NAME:PASSWORD` to the file `~/.pgpass`, then run `chmod 600 ~/.pgpass`. On Windows, the file is `%APPDATA%\postgresql\pgpass.conf`. Under **Another user or another server**, also type the user name and the address `localhost`.
+
+#### Put a database or machine back
+
+First get its file or folder back in **Restore**, like any other. Then:
+
+- **MySQL or MariaDB:** `mysql < shop.sql`. Tables with the same name are replaced.
+- **PostgreSQL:** `pg_restore --create -d postgres shop.dump`. If the database still exists, rename it first.
+- **VirtualBox:** in the **Machine** menu, choose **Add**, then the `.vbox` file in the restored folder.
+
+Try this once, on another computer if possible, before relying on the backup.
+
+#### Your commands
+
+Each line runs if the one before it succeeded. What you write to the `BACKUPME_EXPORT` folder is backed up, then deleted. For example, on macOS or Linux:
+
+```
+sqlite3 ~/shop.db ".backup '$BACKUPME_EXPORT/shop.db'"
+```
+
+On Windows, this folder is written `%BACKUPME_EXPORT%`. The commands for before have 4 hours to finish, and the ones for after, 30 minutes.
+
 ## See the history
 
 **History** shows every action done by you or by BackupMe, newest first: backups, copies, restores, cleaning up old versions, data checks and changes to settings.

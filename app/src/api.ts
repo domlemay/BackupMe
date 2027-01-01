@@ -29,6 +29,8 @@ export interface Run {
   problems: Problems;
   error: Failure | null;
   upkeep: Failure | null;
+  /** Ce qui devait repartir après la sauvegarde n'est pas reparti. */
+  after?: Failure | null;
   scheduled: boolean;
 }
 export type Schedule =
@@ -59,6 +61,7 @@ export type Alert =
   | { kind: "failed"; error: Failure | null }
   | { kind: "late"; days: number }
   | { kind: "copy_failed"; folder: string; error: Failure }
+  | { kind: "after_failed"; error: Failure }
   | { kind: "damaged" }
   | { kind: "low_space"; free: number; total: number };
 export type TaskState =
@@ -84,6 +87,7 @@ export type Action =
   | "edit_files"
   | "edit_options"
   | "edit_copies"
+  | "edit_preparations"
   | "pause"
   | "resume"
   | "remove"
@@ -135,7 +139,20 @@ export interface Backup {
   checked: string | null;
   damaged: boolean;
   copies: Copy[];
+  preparations: Preparation[];
 }
+/** Base à exporter. Ce qui est vide suit les réglages de l'outil. */
+export interface Database {
+  database: string;
+  user: string;
+  host: string;
+  port: number | null;
+}
+/** À faire avant et après chaque sauvegarde. */
+export type Preparation =
+  | ({ kind: "mysql" | "postgres" } & Database)
+  | { kind: "virtualbox"; machine: string }
+  | { kind: "command"; before: string; after: string };
 /** Serveur ou VPS joint par SFTP. `fingerprint` : clé acceptée par la personne. */
 export interface Server {
   host: string;
@@ -212,6 +229,8 @@ export interface Progress {
   files_done: number;
   total_bytes: number;
   bytes_done: number;
+  /** La copie est finie : il reste à remettre en marche ce qui a été arrêté. */
+  closing: boolean;
 }
 export type Source = { kind: "known"; id: string } | { kind: "opened" };
 export type Place = { kind: "beside" } | { kind: "replace" } | { kind: "folder"; folder: string };
@@ -224,6 +243,12 @@ export type Failure =
   | { code: "invalid_pattern"; pattern: string }
   | { code: "destination_unwritable" | "server_unreachable" | "other"; detail: string }
   | { code: "server_changed"; found: string }
+  | {
+      code: "preparation_failed";
+      step: string;
+      reason: "program_missing" | "failed" | "too_long" | "invalid";
+      detail: string;
+    }
   | { code: "several_vaults"; names: string[] }
   | {
       code:
@@ -244,6 +269,8 @@ export type Failure =
         | "server_refused"
         | "server_no_keys"
         | "keychain_missing"
+        | "too_many_rights"
+        | "service_outdated"
         | "deferred";
     };
 
@@ -290,6 +317,10 @@ export const api = {
       when,
     }),
   removeCopy: (id: string, copy: string) => invoke<void>("remove_copy", { id, copy }),
+  addPreparation: (id: string, preparation: Preparation) =>
+    invoke<void>("add_preparation", { id, preparation }),
+  removePreparation: (id: string, preparation: Preparation) =>
+    invoke<void>("remove_preparation", { id, preparation }),
   quickCopy: (id: string, folder: string, verify: boolean) =>
     invoke<string>("quick_copy", { id, folder, verify }),
   cancel: () => invoke<void>("cancel_job"),
