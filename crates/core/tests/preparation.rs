@@ -17,7 +17,7 @@ use std::{
     process::Command,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex, Once,
+        Mutex,
     },
     time::Duration,
 };
@@ -280,7 +280,7 @@ fn settings_of_a_newer_version_are_kept() {
 #[cfg(unix)]
 fn fake_virtualbox() -> &'static Path {
     use std::os::unix::fs::PermissionsExt;
-    static READY: Once = Once::new();
+    static READY: std::sync::Once = std::sync::Once::new();
     let dir = Path::new(concat!(env!("CARGO_TARGET_TMPDIR"), "/virtualbox"));
     READY.call_once(|| {
         fs::create_dir_all(dir).unwrap();
