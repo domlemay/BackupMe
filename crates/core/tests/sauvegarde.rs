@@ -914,3 +914,98 @@ fn tries_to_restore_every_month() {
         assert!(l.app.get(&b.id).unwrap().unreadable.is_none());
     }
 }
+
+#[test]
+#[ignore = "demande le programme restic"]
+fn keeps_everything_when_most_files_change_at_once() {
+    for format in [Format::Vault, Format::Plain] {
+        let l = Lab::new();
+        let name = |i: usize| format!("moi/projet/{i}.txt");
+        let fill = |from: usize, to: usize, word: &str| {
+            for i in from..to {
+                l.write(&name(i), format!("{word} {i}").as_bytes());
+            }
+        };
+        fill(0, 60, "original");
+        let mut draft = l.draft(&[("moi", true)]);
+        draft.format = format;
+        draft.options.keep = Keep::Last;
+        let b = l.app.create(draft, PASSWORD, &l.recovery, "").unwrap();
+        fs::create_dir_all(l.at("archives")).unwrap();
+        l.app
+            .add_copy(&b.id, &l.at("archives"), None, "", When::Month { keep: 1 })
+            .unwrap();
+        let months = l.at("archives/Projets clients, archives");
+        let month = || {
+            fs::read_dir(&months)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .filter(|n| n.starts_with("20"))
+                .collect::<Vec<_>>()
+        };
+        let suspect = || l.app.get(&b.id).unwrap().suspect;
+        let count = || l.app.known_vault(&b.id).unwrap().versions().unwrap().len();
+        l.run(&b);
+
+        // Travail normal, puis un dossier renommé : rien à signaler.
+        fill(0, 20, "modifié");
+        l.run(&b);
+        fs::rename(l.at("moi/projet"), l.at("moi/ancien")).unwrap();
+        l.run(&b);
+        fs::rename(l.at("moi/ancien"), l.at("moi/projet")).unwrap();
+        l.run(&b);
+        assert_eq!((suspect(), count()), (None, 1), "{format:?}");
+
+        // Un rançongiciel chiffre la moitié des fichiers et change leur nom.
+        let current = month().remove(0);
+        fs::rename(months.join(&current), months.join("2020-01")).unwrap();
+        for i in 0..30 {
+            fs::remove_file(l.at(&name(i))).unwrap();
+            l.write(&format!("{}.chiffre", name(i)), &noise(500 + i));
+        }
+        let since = l.run(&b).started;
+        let found = suspect().unwrap();
+        assert_eq!((found.lost, found.of, &found.since), (30, 60, &since));
+        fill(30, 31, "encore");
+        l.run(&b);
+        assert_eq!(suspect().unwrap().since, since, "la première date reste");
+        assert_eq!(count(), 3);
+        assert_eq!(month().len(), 2);
+
+        // « C'est normal » : le ménage reprend.
+        l.app.accept_changes(&b.id).unwrap();
+        l.run(&b);
+        assert_eq!((suspect(), count()), (None, 1));
+
+        // Moins de fichiers choisis : c'est voulu.
+        let mut fewer = b.selection.clone();
+        fewer.skip_names.push("*.chiffre".into());
+        l.app.update_selection(&b.id, fewer).unwrap();
+        l.run(&b);
+        assert_eq!(suspect(), None);
+
+        // Un emplacement débranché n'est pas un effacement.
+        fill(60, 100, "original");
+        l.write("usb/a.txt", b"a");
+        let rules = [(l.at("moi"), true), (l.at("usb"), true)].into();
+        let both = Selection {
+            rules,
+            ..b.selection.clone()
+        };
+        l.app.update_selection(&b.id, both).unwrap();
+        l.run(&b);
+        fs::rename(l.at("moi"), l.at("parti")).unwrap();
+        assert_eq!(l.run(&b).outcome, Outcome::Incomplete);
+        assert_eq!(suspect(), None);
+        fs::rename(l.at("parti"), l.at("moi")).unwrap();
+        l.run(&b);
+
+        // Presque tout est effacé.
+        for i in 30..100 {
+            fs::remove_file(l.at(&name(i))).unwrap();
+        }
+        l.run(&b);
+        assert_eq!(suspect().unwrap().lost, 70);
+        assert!(count() >= 2);
+    }
+}

@@ -81,6 +81,19 @@ pub struct BackupReport {
     /// Espace ajouté dans le dépôt.
     pub added: u64,
     pub problems: Problems,
+    pub compared: Compared,
+}
+
+/// Ce que la sauvegarde a vu par rapport à la version d'avant.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Compared {
+    /// Fichiers restés tels quels.
+    pub same: u64,
+    /// Contenus jamais vus. Un fichier seulement renommé n'en apporte pas.
+    pub fresh: u64,
+    /// Un emplacement coché était introuvable : ses fichiers ne sont pas
+    /// forcément supprimés.
+    pub partial: bool,
 }
 
 /// Fichiers qui n'ont pas pu être lus ou écrits. Seuls les premiers sont nommés.
@@ -498,6 +511,8 @@ impl Repository<'_> {
             total_bytes_processed: u64,
             #[serde(default)]
             data_added_packed: u64,
+            files_unmodified: u64,
+            data_blobs: u64,
         }
         let mut sources = Vec::new();
         for s in &plan.sources {
@@ -543,6 +558,11 @@ impl Repository<'_> {
             bytes: s.total_bytes_processed,
             added: s.data_added_packed,
             problems,
+            compared: Compared {
+                same: s.files_unmodified,
+                fresh: s.data_blobs,
+                partial: false,
+            },
         })
     }
 

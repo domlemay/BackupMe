@@ -161,6 +161,16 @@ Une fois par semaine, BackupMe relit une partie de la sauvegarde pour vérifier 
 
 Une fois par mois, BackupMe fait aussi un **essai de restauration** : il récupère jusqu'à dix fichiers pris au hasard dans la dernière version et vérifie qu'ils sont intacts. Rien n'est écrit sur vos disques, et vos fichiers ne sont pas touchés. Les fichiers de plus de 50 Mo ne font pas partie de l'essai. Si un fichier est abîmé, une alerte apparaît. Les deux dates sont dans **Détails**, et chaque contrôle est noté dans **Historique**.
 
+### Si beaucoup de fichiers changent d'un coup
+
+BackupMe compare chaque version à la précédente. Si au moins la moitié de vos fichiers ont changé de contenu ou disparu, il vous avertit. C'est peut-être un virus qui chiffre vos fichiers, ou un dossier effacé par erreur.
+
+![L'alerte dans Détails, avec les gestes à faire et le bouton C'est normal](../images/fr/suspect.webp)
+
+Tant que vous n'avez pas répondu, BackupMe continue de sauvegarder, mais n'efface plus aucune ancienne version, ni sur la destination ni dans les copies. Si le changement vient de vous, cliquez sur **C'est normal**.
+
+Renommer un dossier ne déclenche pas l'alerte. Une sauvegarde de moins de 50 fichiers n'est pas surveillée, et un changement lent, étalé sur plusieurs sauvegardes, peut passer inaperçu. Gardez donc aussi un antivirus, et une copie sur un disque que vous débranchez.
+
 ### Garder des copies ailleurs
 
 Une sauvegarde sur un seul disque disparaît avec ce disque. Dans **Détails**, la section **Copies ailleurs** permet d'en garder d'autres exemplaires.
@@ -306,7 +316,7 @@ BackupMe reste actif quand vous fermez la fenêtre. Son icône montre l'état de
 
 ## Les alertes
 
-BackupMe vous avertit quand une sauvegarde échoue, quand rien n'a réussi depuis plusieurs jours, quand l'espace diminue ou quand des données de la sauvegarde sont abîmées. L'avertissement revient une fois par jour tant que le problème dure.
+BackupMe vous avertit quand une sauvegarde échoue, quand rien n'a réussi depuis plusieurs jours, quand l'espace diminue, quand des données de la sauvegarde sont abîmées ou quand beaucoup de fichiers changent d'un coup. L'avertissement revient une fois par jour tant que le problème dure.
 
 Dans la fenêtre, cliquez sur **Voir le problème** pour lire la cause et les gestes à faire.
 

@@ -161,6 +161,16 @@ Once a week, BackupMe reads back part of the backup to check that your files are
 
 Once a month, BackupMe also runs a **restore test**: it recovers up to ten files picked at random from the latest version and checks that they are intact. Nothing is written to your drives, and your files are not touched. Files larger than 50 MB are not part of the test. If a file is damaged, an alert appears. Both dates are in **Details**, and each check is listed in **History**.
 
+### If many files change at once
+
+BackupMe compares each version with the one before. If at least half of your files have different content or are gone, it warns you. It may be a virus encrypting your files, or a folder deleted by mistake.
+
+![The alert in Details, with what to do and the This is normal button](../images/en/suspect.webp)
+
+Until you answer, BackupMe keeps backing up but no longer deletes any old version, neither on the destination nor in the copies. If you made the change, click **This is normal**.
+
+Renaming a folder does not trigger the alert. A backup of fewer than 50 files is not watched, and a slow change spread over several backups may go unnoticed. So keep an antivirus too, and a copy on a drive that you unplug.
+
 ### Keep copies elsewhere
 
 A backup on a single drive disappears with that drive. In **Details**, the **Copies elsewhere** section lets you keep more of them.
@@ -306,7 +316,7 @@ BackupMe stays active when you close the window. Its icon shows how your backups
 
 ## Alerts
 
-BackupMe warns you when a backup fails, when nothing has succeeded for several days, when space is running low or when data in the backup is damaged. The warning comes back once a day while the problem lasts.
+BackupMe warns you when a backup fails, when nothing has succeeded for several days, when space is running low, when data in the backup is damaged or when many files change at once. The warning comes back once a day while the problem lasts.
 
 In the window, click **See the problem** to read the cause and what to do.
 

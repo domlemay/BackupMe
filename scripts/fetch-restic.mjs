@@ -26,9 +26,23 @@ const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "vendor", "resti
 mkdirSync(dir, { recursive: true });
 
 const url = `https://github.com/restic/restic/releases/download/v${VERSION}/${archive}`;
-const response = await fetch(url);
-if (!response.ok) throw new Error(`${url} : ${response.status}`);
-const data = Buffer.from(await response.arrayBuffer());
+async function download() {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} : ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+// Une connexion peut manquer un instant : trois reprises, de plus en plus espacées.
+let data;
+for (const wait of [5, 15, 30, 0]) {
+  try {
+    data = await download();
+    break;
+  } catch (e) {
+    if (!wait) throw e;
+    console.error(`${e.message} (${e.cause?.code ?? "sans code"}), nouvel essai dans ${wait} s`);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+  }
+}
 const actual = createHash("sha256").update(data).digest("hex");
 if (actual !== expected) throw new Error(`Empreinte refusée pour ${archive} : ${actual}`);
 

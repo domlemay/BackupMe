@@ -45,7 +45,7 @@ Un seul travail lourd tourne à la fois. Un deuxième reçoit l'erreur `busy`.
 Le champ `type` indique la forme de la réponse.
 
 ```json
-{"type":"status","service_version":"0.10.0","restic_version":"0.20.0","uptime_seconds":42,"os":"linux"}
+{"type":"status","service_version":"0.11.0","restic_version":"0.20.0","uptime_seconds":42,"os":"linux"}
 ```
 
 `restic_version` vaut `null` si restic est introuvable.

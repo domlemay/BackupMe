@@ -64,6 +64,7 @@ export type Alert =
   | { kind: "copy_failed"; folder: string; error: Failure }
   | { kind: "after_failed"; error: Failure }
   | { kind: "damaged" }
+  | { kind: "suspect"; since: string; lost: number; of: number }
   | { kind: "low_space"; free: number; total: number };
 export type TaskState =
   | { kind: "idle" | "queued" | "retrying" }
@@ -332,6 +333,7 @@ export const api = {
   overview: () => invoke<Overview>("get_overview"),
   history: () => invoke<Entry[]>("get_history"),
   setOptions: (id: string, options: Options) => invoke<void>("set_options", { id, options }),
+  acceptChanges: (id: string) => invoke<void>("accept_changes", { id }),
   setPreferences: (preferences: Preferences) => invoke<void>("set_preferences", { preferences }),
   togglePause: () => invoke<void>("toggle_pause"),
   changeService: (action: ServiceAction) => invoke<void>("change_service", { action }),

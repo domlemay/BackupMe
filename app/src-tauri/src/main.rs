@@ -394,6 +394,16 @@ async fn set_options(app: AppHandle, id: String, options: Options) -> Result<(),
 }
 
 #[tauri::command]
+async fn accept_changes(app: AppHandle, id: String) -> Result<(), Error> {
+    work(app, move |app, desk| {
+        desk.backups.accept_changes(&id)?;
+        background::refresh(app);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
 async fn set_preferences(app: AppHandle, preferences: Preferences) -> Result<(), Error> {
     work(app, move |app, desk| {
         desk.backups.set_preferences(preferences)?;
@@ -898,6 +908,7 @@ fn main() {
             get_overview,
             get_history,
             set_options,
+            accept_changes,
             set_preferences,
             toggle_pause,
             change_service,

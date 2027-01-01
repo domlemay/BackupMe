@@ -69,6 +69,21 @@ Un coffre chiffré accepte tous les noms.
 3. Vérifiez que le disque était branché et l'ordinateur allumé. Sur batterie, BackupMe attend que l'ordinateur soit branché, sauf si vous décochez ce réglage.
 4. Cliquez sur **Sauvegarder maintenant**. Si elle échoue, le message explique pourquoi.
 
+## Beaucoup de fichiers ont changé d'un coup
+
+Au moins la moitié de vos fichiers ont changé ou disparu depuis la version d'avant. Aucune ancienne version n'est effacée en attendant votre réponse.
+
+- **Le changement vient de vous**, par exemple un grand ménage ou un logiciel qui a converti vos fichiers : dans **Détails**, cliquez sur **C'est normal**.
+- **Vous ne savez pas d'où il vient** :
+
+1. Ouvrez quelques fichiers. S'ils ne s'ouvrent plus ou si leur nom a une fin inconnue, un virus les a peut-être chiffrés.
+2. Débranchez le disque de sauvegarde, puis coupez la connexion Internet.
+3. Faites nettoyer l'ordinateur avant de rebrancher le disque.
+4. Dans **Restaurer**, choisissez une version d'avant la date indiquée par l'alerte.
+5. Quand tout est revenu, cliquez sur **C'est normal**.
+
+Si l'espace manque pendant ce temps, BackupMe s'arrête au lieu d'effacer de vieilles versions.
+
 ## Des données de la sauvegarde sont abîmées
 
 BackupMe a relu une partie de la sauvegarde et des données ne correspondent plus. Le disque est peut-être en fin de vie.

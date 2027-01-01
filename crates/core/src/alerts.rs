@@ -1,7 +1,7 @@
 //! Ce qui mérite d'avertir l'utilisateur.
 
 use crate::{
-    backups::{Backup, Error, Outcome},
+    backups::{Backup, Error, Outcome, Suspect},
     schedule::Schedule,
     settings::Preferences,
 };
@@ -29,6 +29,8 @@ pub enum Alert {
         folder: PathBuf,
         error: Error,
     },
+    /// Une grande partie des fichiers a changé ou disparu d'un coup.
+    Suspect(Suspect),
     /// Le contrôle du coffre a trouvé des données abîmées.
     Damaged,
     LowSpace {
@@ -48,6 +50,9 @@ pub struct Space {
 
 pub fn alerts(b: &Backup, p: &Preferences, space: Option<Space>, now: Timestamp) -> Vec<Alert> {
     let mut found = Vec::new();
+    if let Some(s) = &b.suspect {
+        found.push(Alert::Suspect(s.clone()));
+    }
     if b.damaged || b.unreadable.is_some() {
         found.push(Alert::Damaged);
     }
@@ -132,6 +137,8 @@ mod tests {
             damaged: false,
             tried: None,
             unreadable: None,
+            known_files: None,
+            suspect: None,
             copies: Vec::new(),
             preparations: Vec::new(),
             later: Default::default(),
