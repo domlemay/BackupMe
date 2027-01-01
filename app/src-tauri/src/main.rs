@@ -883,6 +883,11 @@ fn main() {
             if !std::env::args().any(|a| a == HIDDEN) {
                 open_window(app, "");
             }
+            let essai = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let made = support::open_payment(essai, "Essai".into()).await;
+                eprintln!("OUVERTE {made}");
+            });
             Ok(())
         })
         .on_window_event(|window, event| {

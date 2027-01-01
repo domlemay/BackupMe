@@ -1,0 +1,35 @@
+name: Essai de la fenêtre de paiement
+on:
+  push:
+    branches: [claude/essai-fenetre-stripe]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  essai:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev xvfb dbus-x11
+      - run: node scripts/fetch-restic.mjs && node scripts/prepare-service.mjs
+      - run: npm ci && npm run build
+        working-directory: app
+      - run: cargo build --locked -p backupme-app --features tauri/custom-protocol
+        working-directory: app/src-tauri
+      - run: |
+          x=target/debug/backupme-app
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a dbus-run-session $x > vu.log 2>&1 & else $x > vu.log 2>&1 & fi
+          p=$!; sleep 45; kill $p || true; sleep 1
+          cut -c1-900 vu.log | tail -40

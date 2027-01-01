@@ -71,6 +71,8 @@ pub async fn open_payment(app: AppHandle, title: String) -> bool {
             NewWindowResponse::Deny
         })
         .on_download(|_, _| false)
+        .initialization_script("setInterval(()=>{document.title='VU '+Date.now()+' '+location.host+' | '+(document.body?document.body.innerText.replace(/\\s+/g,' ').slice(0,500):'')+' | champs '+document.querySelectorAll('input').length+' cadres '+document.querySelectorAll('iframe').length+' fond '+innerWidth+'x'+innerHeight},4000)")
+        .on_document_title_changed(|_, t| eprintln!("TITRE {t}"))
         .build();
     if let Err(e) = &made {
         eprintln!("Fenêtre de paiement : {e}");
@@ -87,6 +89,7 @@ fn reachable() -> bool {
 /// La vérification d'une carte passe par le site de sa banque, impossible à
 /// prévoir : tout site chiffré est permis, mais ni fichier ni adresse de l'application.
 fn allowed(url: &Url) -> bool {
+    eprintln!("VERS {}", url.as_str().chars().take(70).collect::<String>());
     match url.scheme() {
         "https" => !url
             .host_str()
